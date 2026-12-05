@@ -8,22 +8,48 @@ const ffmpegPath = require('ffmpeg-static');
 
 const app = express();
 const port = Number(process.env.PORT || 3000);
-const password = process.env.APP_PASSWORD;
+const registrationCode = process.env.APP_PASSWORD;
 const uploadDir = path.resolve(process.env.UPLOAD_DIR || './uploads');
+const usersFile = path.join(uploadDir, 'users.json');
 const maxVideoSizeMb = Number(process.env.MAX_VIDEO_SIZE_MB || 2048);
 const maxVideoSize = maxVideoSizeMb * 1024 * 1024;
 const sessions = new Map();
 const loginAttempts = new Map();
 const sessionLifetimeMs = 8 * 60 * 60 * 1000;
+let users = [];
 
-if (!password) {
-  throw new Error('APP_PASSWORD must be set before starting the app.');
-}
 if (!Number.isSafeInteger(maxVideoSize) || maxVideoSize < 1) {
   throw new Error('MAX_VIDEO_SIZE_MB must be a positive whole number.');
 }
 
 fs.mkdirSync(uploadDir, { recursive: true });
+if (fs.existsSync(usersFile)) {
+  try {
+    const storedUsers = JSON.parse(fs.readFileSync(usersFile, 'utf8'));
+    if (!storedUsers || storedUsers.schema_version !== 1 || !Array.isArray(storedUsers.users)) {
+      throw new Error('unsupported user store format');
+    }
+    users = storedUsers.users;
+  } catch (error) {
+    throw new Error(`Could not read account store ${usersFile}: ${error.message}`);
+  }
+} else {
+  if (!registrationCode) throw new Error('APP_PASSWORD must be set to create the initial admin account.');
+  const salt = crypto.randomBytes(16).toString('hex');
+  users = [{
+    id: crypto.randomUUID(),
+    username: 'admin',
+    display_name: '管理者',
+    role: 'admin',
+    password_salt: salt,
+    password_hash: crypto.scryptSync(registrationCode, salt, 64).toString('hex'),
+    created_at: new Date().toISOString(),
+  }];
+  saveUsers();
+}
+if (users.filter((entry) => entry.role === 'admin').length !== 1) {
+  throw new Error(`The account store ${usersFile} must contain exactly one admin account.`);
+}
 app.disable('x-powered-by');
 app.use(express.json({ limit: '1mb' }));
 app.use('/api', (_req, res, next) => {
@@ -40,50 +66,60 @@ function getSessionToken(req) {
   return '';
 }
 
-function isAuthenticated(req) {
+function authenticatedUser(req) {
   const token = getSessionToken(req);
-  const expiresAt = sessions.get(token);
-  if (!expiresAt) return false;
-  if (expiresAt <= Date.now()) {
+  const session = sessions.get(token);
+  if (!session) return null;
+  if (session.expiresAt <= Date.now()) {
     sessions.delete(token);
-    return false;
+    return null;
   }
-  return true;
+  const user = users.find((entry) => entry.id === session.userId);
+  if (!user) {
+    sessions.delete(token);
+    return null;
+  }
+  return { id: user.id, username: user.username, display_name: user.display_name, role: user.role };
 }
 
 function requireAuth(req, res, next) {
-  if (!isAuthenticated(req)) return res.status(401).json({ error: 'ログインしてください。' });
+  req.user = authenticatedUser(req);
+  if (!req.user) return res.status(401).json({ error: 'ログインしてください。' });
   next();
 }
 
-function passwordMatches(candidate) {
-  const expected = Buffer.from(password);
-  const supplied = Buffer.from(typeof candidate === 'string' ? candidate : '');
-  if (expected.length !== supplied.length) {
-    crypto.timingSafeEqual(expected, Buffer.alloc(expected.length));
-    return false;
-  }
-  return crypto.timingSafeEqual(expected, supplied);
+function requireAdmin(req, res, next) {
+  if (req.user?.role !== 'admin') return res.status(403).json({ error: '管理者権限が必要です。' });
+  next();
 }
 
-app.post('/api/login', (req, res) => {
-  const ip = req.ip || req.socket.remoteAddress || 'unknown';
+function saveUsers() {
+  const temporaryFile = `${usersFile}.${crypto.randomUUID()}.tmp`;
+  try {
+    fs.writeFileSync(temporaryFile, `${JSON.stringify({ schema_version: 1, users }, null, 2)}\n`, {
+      encoding: 'utf8', mode: 0o600, flag: 'wx',
+    });
+    fs.renameSync(temporaryFile, usersFile);
+    try { fs.chmodSync(usersFile, 0o600); } catch { /* Keep the app running on filesystems without chmod support. */ }
+  } finally {
+    if (fs.existsSync(temporaryFile)) fs.rmSync(temporaryFile, { force: true });
+  }
+}
+
+function derivePasswordHash(password, salt) {
+  return new Promise((resolve, reject) => {
+    crypto.scrypt(password, salt, 64, (error, key) => error ? reject(error) : resolve(key));
+  });
+}
+
+function normalizeUsername(value) {
+  return typeof value === 'string' ? value.trim().toLowerCase() : '';
+}
+
+function makeSession(res, user) {
   const now = Date.now();
-  const recentAttempts = (loginAttempts.get(ip) || []).filter((time) => now - time < 60_000);
-  if (recentAttempts.length >= 8) {
-    loginAttempts.set(ip, recentAttempts);
-    return res.status(429).json({ error: '試行回数が多すぎます。1分後にもう一度お試しください。' });
-  }
-
-  recentAttempts.push(now);
-  loginAttempts.set(ip, recentAttempts);
-  if (!passwordMatches(req.body && req.body.password)) {
-    return res.status(401).json({ error: 'パスワードが違います。' });
-  }
-
-  loginAttempts.delete(ip);
   const token = crypto.randomBytes(32).toString('hex');
-  sessions.set(token, now + sessionLifetimeMs);
+  sessions.set(token, { userId: user.id, expiresAt: now + sessionLifetimeMs });
   const secure = process.env.COOKIE_SECURE === 'true' ||
     (process.env.COOKIE_SECURE !== 'false' && process.env.NODE_ENV === 'production');
   res.cookie('medigo_session', token, {
@@ -93,11 +129,94 @@ app.post('/api/login', (req, res) => {
     path: '/',
     maxAge: sessionLifetimeMs,
   });
-  res.json({ ok: true });
+  return { id: user.id, username: user.username, display_name: user.display_name, role: user.role };
+}
+
+function rateLimitMap(map, ip) {
+  const now = Date.now();
+  const recentAttempts = (map.get(ip) || []).filter((time) => now - time < 60_000);
+  if (recentAttempts.length >= 8) {
+    map.set(ip, recentAttempts);
+    return false;
+  }
+  recentAttempts.push(now);
+  map.set(ip, recentAttempts);
+  return true;
+}
+
+app.get('/api/admin/users', requireAuth, requireAdmin, (_req, res) => {
+  res.json({ users: users.map(({ id, username, display_name, role, created_at }) => ({
+    id, username, display_name, role, created_at,
+  })) });
+});
+
+app.post('/api/admin/users', requireAuth, requireAdmin, async (req, res) => {
+  const username = normalizeUsername(req.body?.username);
+  const displayName = typeof req.body?.display_name === 'string' ? req.body.display_name.trim() : '';
+  const password = typeof req.body?.password === 'string' ? req.body.password : '';
+  if (!/^[a-z0-9_.-]{3,32}$/.test(username)) {
+    return res.status(400).json({ error: 'ユーザー名は英数字と . _ - を使った3〜32文字で入力してください。' });
+  }
+  if (displayName.length > 60) return res.status(400).json({ error: '表示名は60文字以内で入力してください。' });
+  if (password.length < 8 || password.length > 256) {
+    return res.status(400).json({ error: 'パスワードは8〜256文字で入力してください。' });
+  }
+  if (users.some((entry) => entry.username === username)) {
+    return res.status(409).json({ error: 'このユーザー名はすでに使われています。' });
+  }
+
+  try {
+    const salt = crypto.randomBytes(16).toString('hex');
+    const passwordHash = (await derivePasswordHash(password, salt)).toString('hex');
+    if (users.some((entry) => entry.username === username)) {
+      return res.status(409).json({ error: 'このユーザー名はすでに使われています。' });
+    }
+    const user = {
+      id: crypto.randomUUID(),
+      username,
+      display_name: displayName || username,
+      role: 'user',
+      password_salt: salt,
+      password_hash: passwordHash,
+      created_at: new Date().toISOString(),
+    };
+    users.push(user);
+    saveUsers();
+    res.status(201).json({ ok: true, user: { id: user.id, username, display_name: user.display_name, role: user.role } });
+  } catch (error) {
+    console.error('Admin user creation failed:', error.message);
+    res.status(500).json({ error: 'ユーザーを作成できませんでした。' });
+  }
+});
+
+app.post('/api/login', async (req, res) => {
+  const ip = req.ip || req.socket.remoteAddress || 'unknown';
+  if (!rateLimitMap(loginAttempts, ip)) {
+    return res.status(429).json({ error: '試行回数が多すぎます。1分後にもう一度お試しください。' });
+  }
+  const username = normalizeUsername(req.body?.username);
+  const password = typeof req.body?.password === 'string' ? req.body.password : '';
+  const user = users.find((entry) => entry.username === username);
+  if (!user || password.length > 256) {
+    return res.status(401).json({ error: 'ユーザー名またはパスワードが違います。' });
+  }
+  try {
+    const suppliedHash = await derivePasswordHash(password, user.password_salt);
+    const expectedHash = Buffer.from(user.password_hash, 'hex');
+    if (suppliedHash.length !== expectedHash.length || !crypto.timingSafeEqual(suppliedHash, expectedHash)) {
+      return res.status(401).json({ error: 'ユーザー名またはパスワードが違います。' });
+    }
+    loginAttempts.delete(ip);
+    res.json({ ok: true, user: makeSession(res, user) });
+  } catch (error) {
+    console.error('Login failed:', error.message);
+    res.status(500).json({ error: 'ログインできませんでした。' });
+  }
 });
 
 app.get('/api/session', (req, res) => {
-  res.json({ authenticated: isAuthenticated(req) });
+  const user = authenticatedUser(req);
+  res.json({ authenticated: Boolean(user), user });
 });
 
 app.post('/api/annotations', requireAuth, (req, res) => {
@@ -128,6 +247,7 @@ app.post('/api/annotations', requireAuth, (req, res) => {
   const document = {
     schema_version: 1,
     created_at: typeof payload.created_at === 'string' ? payload.created_at : new Date().toISOString(),
+    user_id: req.user.id,
     video: {
       file_name: path.basename(payload.video.file_name).slice(0, 255),
       size_bytes: Number.isSafeInteger(payload.video.size_bytes) && payload.video.size_bytes >= 0 ? payload.video.size_bytes : null,
@@ -288,6 +408,7 @@ app.post('/api/records', requireAuth, upload.single('video'), async (req, res) =
     const document = {
       schema_version: 2,
       created_at: typeof payload.created_at === 'string' ? payload.created_at : new Date().toISOString(),
+      user_id: req.user.id,
       title: (typeof payload.title === 'string' ? payload.title.trim() : '') || safeSourceName,
       video: {
         file_name: videoFilename,
@@ -345,7 +466,7 @@ function readSavedRecord(recordId) {
   }
 }
 
-app.get('/api/records', requireAuth, (_req, res) => {
+app.get('/api/records', requireAuth, (req, res) => {
   const recordsRoot = path.join(uploadDir, 'records');
   if (!fs.existsSync(recordsRoot)) return res.json({ records: [] });
   const records = fs.readdirSync(recordsRoot, { withFileTypes: true })
@@ -354,6 +475,7 @@ app.get('/api/records', requireAuth, (_req, res) => {
       const saved = readSavedRecord(entry.name);
       if (!saved) return null;
       const { document } = saved;
+      if (document.user_id !== req.user.id && req.user.role !== 'admin') return null;
       return {
         id: entry.name,
         title: document.title || document.source_video?.file_name || document.video?.file_name || 'video.mp4',
@@ -372,7 +494,10 @@ app.get('/api/records/compare', requireAuth, (req, res) => {
   const ids = [String(req.query.left || ''), String(req.query.right || '')];
   if (ids[0] === ids[1]) return res.status(400).json({ error: '異なる2件の記録を選んでください。' });
   const records = ids.map((id) => readSavedRecord(id));
-  if (records.some((record) => !record)) return res.status(404).json({ error: '比較する動画記録が見つかりません。' });
+  if (records.some((record) => !record ||
+    (record.document.user_id !== req.user.id && req.user.role !== 'admin'))) {
+    return res.status(404).json({ error: '比較する動画記録が見つかりません。' });
+  }
   res.json({ records: records.map((record, index) => ({
     id: ids[index],
     created_at: record.document.created_at,
@@ -386,7 +511,9 @@ app.get('/api/records/compare', requireAuth, (req, res) => {
 
 app.get('/api/records/:recordId', requireAuth, (req, res) => {
   const saved = readSavedRecord(req.params.recordId);
-  if (!saved) return res.status(404).json({ error: '記録が見つかりません。' });
+  if (!saved || (saved.document.user_id !== req.user.id && req.user.role !== 'admin')) {
+    return res.status(404).json({ error: '記録が見つかりません。' });
+  }
   const { document } = saved;
   res.json({
     id: req.params.recordId,
@@ -401,7 +528,7 @@ app.get('/api/records/:recordId', requireAuth, (req, res) => {
 
 app.get('/api/records/:recordId/video', requireAuth, (req, res) => {
   const saved = readSavedRecord(req.params.recordId);
-  if (!saved) return res.sendStatus(404);
+  if (!saved || (saved.document.user_id !== req.user.id && req.user.role !== 'admin')) return res.sendStatus(404);
   res.type('video/mp4').sendFile(path.join(saved.directory, 'video.mp4'));
 });
 

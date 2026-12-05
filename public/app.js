@@ -2,6 +2,11 @@ const loginPanel = document.querySelector('#login-panel');
 const appPanel = document.querySelector('#app-panel');
 const loginForm = document.querySelector('#login-form');
 const loginMessage = document.querySelector('#login-message');
+const userForm = document.querySelector('#user-form');
+const adminPanel = document.querySelector('#admin-panel');
+const adminUserList = document.querySelector('#admin-user-list');
+const adminMessage = document.querySelector('#admin-message');
+const accountLabel = document.querySelector('#account-label');
 const cameraMessage = document.querySelector('#camera-message');
 const preview = document.querySelector('#preview');
 const cameraPlaceholder = document.querySelector('#camera-placeholder');
@@ -90,21 +95,42 @@ async function request(url, options = {}) {
   return data;
 }
 
-function showApp(authenticated) {
+function showApp(authenticated, user = null) {
   loginPanel.hidden = authenticated;
   appPanel.hidden = !authenticated;
   if (authenticated) {
-    document.querySelector('#password').value = '';
+    accountLabel.textContent = `${user?.display_name || user?.username || ''}（${user?.role === 'admin' ? '管理者' : 'ユーザー'}）`;
+    adminPanel.hidden = user?.role !== 'admin';
+    if (user?.role === 'admin') loadAdminUsers();
     loadComparisonRecords();
+  } else {
+    adminPanel.hidden = true;
+    loginForm.reset();
   }
 }
 
 async function checkSession() {
   try {
     const result = await request('/api/session');
-    showApp(result.authenticated);
+    showApp(result.authenticated, result.user);
   } catch {
     showApp(false);
+  }
+}
+
+async function loadAdminUsers() {
+  try {
+    const result = await request('/api/admin/users');
+    adminUserList.replaceChildren();
+    for (const user of result.users || []) {
+      const item = document.createElement('p');
+      item.className = 'admin-user-item';
+      item.textContent = `${user.display_name}（${user.username}） · ${user.role === 'admin' ? '管理者' : 'ユーザー'}`;
+      adminUserList.append(item);
+    }
+    setMessage(adminMessage, `${(result.users || []).length} アカウント`);
+  } catch (error) {
+    setMessage(adminMessage, error.message, 'error');
   }
 }
 
@@ -169,15 +195,44 @@ loginForm.addEventListener('submit', async (event) => {
   button.disabled = true;
   setMessage(loginMessage, '確認しています…');
   try {
-    await request('/api/login', {
+    const result = await request('/api/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ password: new FormData(loginForm).get('password') }),
+      body: JSON.stringify({
+        username: new FormData(loginForm).get('username'),
+        password: new FormData(loginForm).get('password'),
+      }),
     });
     setMessage(loginMessage, '');
-    showApp(true);
+    showApp(true, result.user);
   } catch (error) {
     setMessage(loginMessage, error.message, 'error');
+  } finally {
+    button.disabled = false;
+  }
+});
+
+userForm.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const button = userForm.querySelector('button');
+  button.disabled = true;
+  setMessage(adminMessage, '作成しています…');
+  const values = new FormData(userForm);
+  try {
+    await request('/api/admin/users', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        display_name: values.get('display_name'),
+        username: values.get('username'),
+        password: values.get('password'),
+      }),
+    });
+    userForm.reset();
+    await loadAdminUsers();
+    setMessage(adminMessage, 'ユーザーを作成しました。');
+  } catch (error) {
+    setMessage(adminMessage, error.message, 'error');
   } finally {
     button.disabled = false;
   }
