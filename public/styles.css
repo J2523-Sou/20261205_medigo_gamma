@@ -66,6 +66,18 @@ h2 { margin-bottom: 8px; font-size: 18px; letter-spacing: -.02em; }
 .result-video { display: block; width: 100%; max-height: 52vh; border-radius: 15px; background: #101927; }
 .result-actions { margin: 4px 0 20px; }
 .result-back { display: inline-flex; align-items: center; text-decoration: none; }
+.title-field { display: grid; gap: 7px; margin: 14px 0; color: #354b63; font-size: 13px; font-weight: 700; }
+.title-field input { width: 100%; min-height: 46px; padding: 0 12px; border: 1px solid var(--line); border-radius: 11px; color: var(--ink); font-weight: 500; }
+.title-field input:focus { border-color: var(--blue); outline: 3px solid #2167e81a; }
+.comparison-page-shell { max-width: 1100px; }
+.comparison-intro { margin: -6px 4px 14px; }
+.compare-records { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 14px; }
+.compare-record-card { min-width: 0; border-color: #dbe7fb; }
+.compare-record-title { overflow-wrap: anywhere; }
+.compare-source { min-height: 36px; margin-bottom: 13px; overflow-wrap: anywhere; font-size: 11px; }
+.compare-record-card .result-meta { margin: 12px 0 14px; }
+.compare-record-card .result-meta strong { font-size: 16px; }
+.compare-video { margin-top: 16px; }
 .recorded-preview { display: block; width: 100%; max-height: 48vh; margin-bottom: 14px; border-radius: 14px; background: #101927; }
 .file-card { padding-top: 22px; }
 .file-card h2 { margin-bottom: 7px; }
@@ -140,6 +152,7 @@ footer { padding: 4px 8px; text-align: center; font-size: 11px; }
   .flag-button { min-height: 45px; }
   .trim-marker-row { grid-template-columns: auto 1fr; }
   .comparison-selectors, .comparison-videos { grid-template-columns: 1fr; }
+  .compare-records { grid-template-columns: 1fr; }
   .time-breakdown-row { grid-template-columns: 12px minmax(0, 1fr) auto 50px; gap: 7px; }
   .time-breakdown-name, .time-breakdown-value, .time-breakdown-share { font-size: 12px; }
 }

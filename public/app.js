@@ -18,6 +18,7 @@ const statusMessage = document.querySelector('#status-message');
 const uploadProgress = document.querySelector('#upload-progress');
 const progressLabel = document.querySelector('#progress-label');
 const uploadResultLink = document.querySelector('#upload-result-link');
+const recordTitleInput = document.querySelector('#record-title');
 const annotationPanel = document.querySelector('#annotation-panel');
 const annotationVideo = document.querySelector('#annotation-video');
 const annotationDuration = document.querySelector('#annotation-duration');
@@ -36,7 +37,6 @@ const comparisonLeftSelect = document.querySelector('#comparison-left');
 const comparisonRightSelect = document.querySelector('#comparison-right');
 const compareRecordsButton = document.querySelector('#compare-records-button');
 const comparisonMessage = document.querySelector('#comparison-message');
-const comparisonOutput = document.querySelector('#comparison-output');
 let savedComparisonRecords = [];
 
 let cameraStream;
@@ -127,7 +127,7 @@ async function loadComparisonRecords() {
         const option = document.createElement('option');
         option.value = record.id;
         const date = record.created_at ? new Date(record.created_at).toLocaleString() : '日時不明';
-        option.textContent = `${record.source_name} · ${date}`;
+        option.textContent = `${record.title || record.source_name} · ${date}`;
         select.append(option);
       }
       if (savedComparisonRecords.some((record) => record.id === previous)) select.value = previous;
@@ -141,25 +141,10 @@ async function loadComparisonRecords() {
   }
 }
 
-async function compareSavedVideos() {
+function compareSavedVideos() {
   if (compareRecordsButton.disabled) return;
-  compareRecordsButton.disabled = true;
-  setMessage(comparisonMessage, '動画を読み込んでいます…');
-  try {
-    const query = new URLSearchParams({ left: comparisonLeftSelect.value, right: comparisonRightSelect.value });
-    const result = await request(`/api/records/compare?${query}`);
-    const [left, right] = result.records;
-    document.querySelector('#comparison-left-title').textContent = `${left.source_name} · ${left.created_at ? new Date(left.created_at).toLocaleString() : ''}`;
-    document.querySelector('#comparison-right-title').textContent = `${right.source_name} · ${right.created_at ? new Date(right.created_at).toLocaleString() : ''}`;
-    document.querySelector('#comparison-left-video').src = `/api/records/${left.id}/video`;
-    document.querySelector('#comparison-right-video').src = `/api/records/${right.id}/video`;
-    comparisonOutput.hidden = false;
-    setMessage(comparisonMessage, '2本の動画を表示しました。', 'success');
-  } catch (error) {
-    setMessage(comparisonMessage, error.message, 'error');
-  } finally {
-    updateCompareButton();
-  }
+  const query = new URLSearchParams({ left: comparisonLeftSelect.value, right: comparisonRightSelect.value });
+  window.location.assign(`/compare.html?${query}`);
 }
 
 document.querySelector('#refresh-comparison-records').addEventListener('click', loadComparisonRecords);
@@ -295,6 +280,8 @@ function setSelectedVideo(file, source) {
     fileLabel.textContent = '動画ファイルを選択';
     fileInfo.textContent = '動画ファイルが選択されていません。フラグ設定後、動画と JSON をまとめて送信できます。';
   }
+  recordTitleInput.value = '';
+  recordTitleInput.placeholder = file ? file.name.replace(/\.[^.]+$/, '') : '例：練習1・2針目';
   loadAnnotationVideo(file);
 }
 
@@ -513,6 +500,7 @@ function uploadTrimmedRecord() {
   const payload = {
     schema_version: 2,
     created_at: new Date().toISOString(),
+    title: recordTitleInput.value.trim(),
     video: {
       file_name: selectedFile.name,
       size_bytes: selectedFile.size,

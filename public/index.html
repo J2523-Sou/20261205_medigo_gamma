@@ -75,6 +75,9 @@
             <span id="annotation-duration" class="file-size"></span>
           </div>
           <p class="muted">再生中にキーを押すか、工程ボタンを押すと現在時刻を記録します。数字キーは同じ針の同じイベントを上書きし、R・E は押すたびに追加されます。</p>
+          <label class="title-field" for="record-title">縫合タイトル
+            <input id="record-title" type="text" maxlength="100" placeholder="例：練習1・2針目" autocomplete="off">
+          </label>
           <video id="annotation-video" class="annotation-video" controls playsinline></video>
           <div class="playback-controls" aria-label="再生とコマ送り">
             <button class="button quiet" type="button" data-playback-rate="0.5">0.5×</button>
@@ -164,12 +167,6 @@
             <button id="compare-records-button" class="button primary" type="button" disabled>選択した動画を比較</button>
           </div>
           <p id="comparison-message" class="message" role="status"></p>
-          <div id="comparison-output" class="comparison-output" hidden>
-            <div class="comparison-videos">
-              <figure><figcaption id="comparison-left-title" class="comparison-title"></figcaption><video id="comparison-left-video" controls playsinline preload="metadata"></video></figure>
-              <figure><figcaption id="comparison-right-title" class="comparison-title"></figcaption><video id="comparison-right-video" controls playsinline preload="metadata"></video></figure>
-            </div>
-          </div>
         </section>
       </section>
 

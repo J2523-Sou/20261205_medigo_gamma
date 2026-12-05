@@ -54,7 +54,7 @@ function renderSummary(record) {
   const { duration, events, totals } = summarize(record);
   document.querySelector('#result-total-time').textContent = formatDuration(duration);
   document.querySelector('#result-event-count').textContent = `${events.filter((event) => !String(event.event).startsWith('STITCH_')).length} 件`;
-  document.querySelector('#result-record-name').textContent = `元動画: ${record.source_name || '動画'} · ${record.created_at ? new Date(record.created_at).toLocaleString() : '日時不明'}`;
+  document.querySelector('#result-record-name').textContent = `${record.title || '縫合記録'} · 元動画: ${record.source_name || '動画'} · ${record.created_at ? new Date(record.created_at).toLocaleString() : '日時不明'}`;
 
   const entries = [...totals.entries()].sort((a, b) => b[1] - a[1]);
   const bar = document.querySelector('#time-breakdown-bar');
