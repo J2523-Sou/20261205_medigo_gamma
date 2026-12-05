@@ -20,10 +20,12 @@
 
       <section id="login-panel" class="card login-card" aria-labelledby="login-title" hidden>
         <h2 id="login-title">ログイン</h2>
-        <p class="muted">このアプリのアクセスパスワードを入力してください。</p>
+        <p id="auth-help" class="muted">管理者から発行されたユーザー名とパスワードでログインしてください。</p>
         <form id="login-form">
-          <label for="password">パスワード</label>
-          <input id="password" name="password" type="password" autocomplete="current-password" required>
+          <label for="login-username">ユーザー名</label>
+          <input id="login-username" name="username" type="text" autocomplete="username" required>
+          <label for="login-password">パスワード</label>
+          <input id="login-password" name="password" type="password" autocomplete="current-password" required>
           <button class="button primary full" type="submit">ログイン</button>
         </form>
         <p id="login-message" class="message" role="status"></p>
@@ -35,6 +37,7 @@
             <div>
               <p class="eyebrow">CAMERA</p>
               <h2 id="camera-title">カメラで撮影</h2>
+              <p id="account-label" class="muted account-label"></p>
             </div>
             <button id="logout-button" class="button quiet" type="button">ログアウト</button>
           </div>
@@ -52,6 +55,23 @@
             <button id="start-recording" class="button primary" type="button" disabled>撮影開始</button>
             <button id="stop-recording" class="button danger" type="button" disabled>撮影終了</button>
           </div>
+        </section>
+
+        <section id="admin-panel" class="card" hidden aria-labelledby="admin-title">
+          <p class="eyebrow">ADMIN</p>
+          <h2 id="admin-title">ユーザー管理</h2>
+          <p class="muted">ここで作成したユーザーは、自分の動画記録だけを閲覧できます。</p>
+          <form id="user-form" class="user-form">
+            <label for="new-display-name">表示名</label>
+            <input id="new-display-name" name="display_name" type="text" maxlength="60" autocomplete="name">
+            <label for="new-username">ユーザー名</label>
+            <input id="new-username" name="username" type="text" minlength="3" maxlength="32" pattern="[A-Za-z0-9_.-]+" autocomplete="off" required>
+            <label for="new-password">初期パスワード（8文字以上）</label>
+            <input id="new-password" name="password" type="password" minlength="8" maxlength="256" autocomplete="new-password" required>
+            <button class="button primary" type="submit">ユーザーを作成</button>
+          </form>
+          <div id="admin-user-list" class="admin-user-list"></div>
+          <p id="admin-message" class="message" role="status"></p>
         </section>
 
         <section class="card file-card" aria-labelledby="file-title">
