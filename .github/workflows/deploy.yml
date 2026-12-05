@@ -19,7 +19,7 @@ jobs:
       - name: Download repository files
         uses: actions/checkout@v4
 
-      - name: Copy files to the server workspace
+      - name: Copy files and install dependencies
         shell: bash
         run: |
           deploy_dir="/workspace/app"
@@ -27,4 +27,6 @@ jobs:
           tar --exclude=.git -cf - -C "$GITHUB_WORKSPACE" . | tar -xf - -C "$deploy_dir"
           cd "$deploy_dir"
           npm install --omit=dev --no-audit --no-fund
+          python3 -m venv .venv
+          .venv/bin/python -m pip install --disable-pip-version-check -r requirements.txt
           echo "Repository files and dependencies installed in $deploy_dir"
