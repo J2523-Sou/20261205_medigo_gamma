@@ -54,32 +54,16 @@
           </div>
         </section>
 
-        <section id="recorded-panel" class="card result-card" hidden aria-labelledby="recorded-title">
-          <div class="section-heading">
-            <div>
-              <p class="eyebrow">READY TO SEND</p>
-              <h2 id="recorded-title">撮影した動画</h2>
-            </div>
-            <span id="recorded-size" class="file-size"></span>
-          </div>
-          <video id="recorded-preview" class="recorded-preview" controls playsinline></video>
-          <div class="button-row">
-            <button id="upload-recording" class="button primary" type="button">サーバーへ送信</button>
-            <button id="discard-recording" class="button quiet" type="button">撮り直す</button>
-          </div>
-        </section>
-
         <section class="card file-card" aria-labelledby="file-title">
           <p class="eyebrow">UPLOAD A VIDEO</p>
-          <h2 id="file-title">保存済みの動画を送信</h2>
+          <h2 id="file-title">保存済みの動画を選択</h2>
           <p class="muted">スマートフォンやパソコンにある動画ファイルを選べます。</p>
           <label class="file-picker" for="video-file">
             <span class="file-icon" aria-hidden="true">＋</span>
             <span id="file-label">動画ファイルを選択</span>
           </label>
           <input id="video-file" type="file" accept="video/*" hidden>
-          <button id="upload-file" class="button primary full" type="button" disabled>選択した動画を送信</button>
-          <p id="file-info" class="file-info muted">動画ファイルが選択されていません。</p>
+          <p id="file-info" class="file-info muted">動画ファイルが選択されていません。フラグ設定後、動画と JSON をまとめて送信できます。</p>
         </section>
 
         <section id="annotation-panel" class="card annotation-card" hidden aria-labelledby="annotation-title">
@@ -101,6 +85,22 @@
             </label>
             <button id="frame-forward" class="button secondary" type="button">1コマ →</button>
           </div>
+          <div class="trim-markers">
+            <div class="trim-marker-heading">
+              <div>
+                <p class="eyebrow">TRIM RANGE</p>
+                <h3>縫合区間を指定</h3>
+              </div>
+              <span id="trim-duration" class="file-size">開始・終了を設定してください</span>
+            </div>
+            <div class="trim-marker-row">
+              <button id="mark-stitch-start" class="button secondary" type="button"><kbd>S</kbd> 縫合開始</button>
+              <span id="stitch-start-time" class="trim-time">未設定</span>
+              <button id="mark-stitch-end" class="button secondary" type="button"><kbd>F</kbd> 縫合終了</button>
+              <span id="stitch-end-time" class="trim-time">未設定</span>
+            </div>
+            <p class="muted trim-help">スマホ設置後の待ち時間を除くため、縫合開始と終了の瞬間を動画上で指定します。送信時にこの範囲で切り出し、フラグ時刻を開始からの秒数に直します。</p>
+          </div>
           <div class="stitch-control">
             <label for="stitch-number">針番号</label>
             <input id="stitch-number" type="number" min="1" step="1" value="1" inputmode="numeric">
@@ -115,7 +115,7 @@
             <button class="flag-button secondary-flag" type="button" data-event="R"><kbd>R</kbd><span>持ち直し</span></button>
             <button class="flag-button secondary-flag" type="button" data-event="E"><kbd>E</kbd><span>刺し直し</span></button>
           </div>
-          <p class="keyboard-hint muted">← / →: 1コマ移動　·　1〜5: 工程イベント　·　R: 持ち直し　·　E: 刺し直し</p>
+          <p class="keyboard-hint muted">← / →: 1コマ移動　·　S: 縫合開始　·　F: 縫合終了　·　1〜5: 工程イベント　·　R: 持ち直し　·　E: 刺し直し</p>
           <div class="event-table-wrap">
             <table class="event-table">
               <thead><tr><th>針</th><th>イベント</th><th>時刻</th><th><span class="visually-hidden">操作</span></th></tr></thead>
@@ -124,7 +124,7 @@
             <p id="empty-events" class="empty-events muted">イベントはまだ記録されていません。</p>
           </div>
           <div class="button-row annotation-actions">
-            <button id="upload-annotations" class="button primary" type="button" disabled>フラグを JSON でサーバーへ送信</button>
+            <button id="upload-annotations" class="button primary" type="button" disabled>トリミング動画とフラグ JSON を一緒に送信</button>
             <button id="clear-annotations" class="button quiet" type="button" disabled>記録を消去</button>
           </div>
           <p id="annotation-message" class="message" role="status"></p>

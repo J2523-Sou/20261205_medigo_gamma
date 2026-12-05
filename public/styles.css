@@ -59,6 +59,14 @@ h2 { margin-bottom: 8px; font-size: 18px; letter-spacing: -.02em; }
 .playback-controls .button { min-height: 40px; padding: 0 11px; }
 .fps-control { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); font-size: 12px; }
 .fps-control input { width: 56px; height: 38px; padding: 0 7px; border: 1px solid var(--line); border-radius: 10px; color: var(--ink); }
+.trim-markers { margin: 12px 0 16px; padding: 15px; border: 1px solid #dce7f8; border-radius: 15px; background: #f8faff; }
+.trim-marker-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.trim-marker-heading h3 { margin: 0; font-size: 15px; }
+.trim-marker-row { display: grid; grid-template-columns: auto 1fr auto 1fr; align-items: center; gap: 7px; margin: 12px 0 5px; }
+.trim-marker-row .button { min-height: 42px; padding: 0 10px; white-space: nowrap; }
+.trim-marker-row kbd { display: inline-grid; place-items: center; min-width: 20px; height: 22px; margin-right: 3px; border: 1px solid #cad9ee; border-radius: 6px; background: #fff; font-family: inherit; }
+.trim-time { color: #294b79; font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.trim-help { margin: 8px 0 0; font-size: 11px; }
 .stitch-control { display: flex; align-items: center; gap: 9px; margin: 15px 0 12px; }
 .stitch-control label { font-size: 13px; font-weight: 700; }
 .stitch-control input { width: 76px; height: 42px; padding: 0 10px; border: 1px solid var(--line); border-radius: 11px; font-weight: 700; }
@@ -75,6 +83,7 @@ h2 { margin-bottom: 8px; font-size: 18px; letter-spacing: -.02em; }
 .event-table th { background: #f8fafd; color: var(--muted); font-weight: 700; }
 .event-table tbody tr:last-child td { border-bottom: 0; }
 .event-table tbody tr:hover { background: #f7faff; }
+.event-table tbody tr.outside-trim { opacity: .48; }
 .event-time { color: var(--blue); cursor: pointer; font-variant-numeric: tabular-nums; font-weight: 700; }
 .delete-event { min-height: 28px; padding: 0 8px; border: 0; border-radius: 8px; background: #fff0f1; color: var(--red); cursor: pointer; font-size: 11px; }
 .empty-events { margin: 0; padding: 14px; font-size: 12px; text-align: center; }
@@ -100,6 +109,7 @@ footer { padding: 4px 8px; text-align: center; font-size: 11px; }
   .button-row .quiet { flex: 0 0 auto; }
   .flag-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .flag-button { min-height: 45px; }
+  .trim-marker-row { grid-template-columns: auto 1fr; }
 }
 
 @media (prefers-reduced-motion: reduce) {
