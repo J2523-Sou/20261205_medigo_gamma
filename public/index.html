@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#f6f8fc">
+    <title>動画を撮影・送信</title>
+    <link rel="stylesheet" href="/styles.css">
+    <script src="/app.js" defer></script>
+  </head>
+  <body>
+    <main class="shell">
+      <header class="header">
+        <div class="brand-mark" aria-hidden="true">M</div>
+        <div>
+          <p class="eyebrow">MEDIGO</p>
+          <h1>動画を撮影・送信</h1>
+        </div>
+      </header>
+
+      <section id="login-panel" class="card login-card" aria-labelledby="login-title" hidden>
+        <h2 id="login-title">ログイン</h2>
+        <p class="muted">このアプリのアクセスパスワードを入力してください。</p>
+        <form id="login-form">
+          <label for="password">パスワード</label>
+          <input id="password" name="password" type="password" autocomplete="current-password" required>
+          <button class="button primary full" type="submit">ログイン</button>
+        </form>
+        <p id="login-message" class="message" role="status"></p>
+      </section>
+
+      <section id="app-panel" hidden>
+        <section class="card camera-card" aria-labelledby="camera-title">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">CAMERA</p>
+              <h2 id="camera-title">カメラで撮影</h2>
+            </div>
+            <button id="logout-button" class="button quiet" type="button">ログアウト</button>
+          </div>
+          <div class="preview-wrap">
+            <video id="preview" autoplay muted playsinline></video>
+            <div id="camera-placeholder" class="camera-placeholder">
+              <span class="camera-icon" aria-hidden="true">◉</span>
+              <span>カメラを起動して撮影を始めましょう</span>
+            </div>
+            <span id="recording-badge" class="recording-badge" hidden>● 撮影中</span>
+          </div>
+          <p id="camera-message" class="message" role="status">カメラを使うには、ブラウザの許可が必要です。</p>
+          <div class="button-row">
+            <button id="start-camera" class="button secondary" type="button">カメラを起動</button>
+            <button id="start-recording" class="button primary" type="button" disabled>撮影開始</button>
+            <button id="stop-recording" class="button danger" type="button" disabled>撮影終了</button>
+          </div>
+        </section>
+
+        <section id="recorded-panel" class="card result-card" hidden aria-labelledby="recorded-title">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">READY TO SEND</p>
+              <h2 id="recorded-title">撮影した動画</h2>
+            </div>
+            <span id="recorded-size" class="file-size"></span>
+          </div>
+          <video id="recorded-preview" class="recorded-preview" controls playsinline></video>
+          <div class="button-row">
+            <button id="upload-recording" class="button primary" type="button">サーバーへ送信</button>
+            <button id="discard-recording" class="button quiet" type="button">撮り直す</button>
+          </div>
+        </section>
+
+        <section class="card file-card" aria-labelledby="file-title">
+          <p class="eyebrow">UPLOAD A VIDEO</p>
+          <h2 id="file-title">保存済みの動画を送信</h2>
+          <p class="muted">スマートフォンやパソコンにある動画ファイルを選べます。</p>
+          <label class="file-picker" for="video-file">
+            <span class="file-icon" aria-hidden="true">＋</span>
+            <span id="file-label">動画ファイルを選択</span>
+          </label>
+          <input id="video-file" type="file" accept="video/*" hidden>
+          <button id="upload-file" class="button primary full" type="button" disabled>選択した動画を送信</button>
+          <p id="file-info" class="file-info muted">動画ファイルが選択されていません。</p>
+        </section>
+
+        <section id="upload-status" class="card upload-card" hidden aria-live="polite">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">TRANSFER</p>
+              <h2 id="status-title">送信中</h2>
+            </div>
+            <span id="progress-label" class="progress-label">0%</span>
+          </div>
+          <progress id="upload-progress" value="0" max="100">0%</progress>
+          <p id="status-message" class="message"></p>
+        </section>
+      </section>
+
+      <footer>動画はアクセス制限されたサーバー領域に保存されます。</footer>
+    </main>
+  </body>
+</html>
