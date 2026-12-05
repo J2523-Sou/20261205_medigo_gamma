@@ -23,16 +23,10 @@ jobs:
         shell: bash
         run: |
           deploy_dir="/workspace/app"
-          uv_install_dir="/workspace/.local/bin"
-          mkdir -p "$deploy_dir" "$uv_install_dir" "/workspace/.cache/uv" "/workspace/.local/share/uv/python"
-          curl -LsSf https://astral.sh/uv/install.sh | env UV_INSTALL_DIR="$uv_install_dir" UV_NO_MODIFY_PATH=1 sh
-          export PATH="$uv_install_dir:$PATH"
-          export UV_CACHE_DIR="/workspace/.cache/uv"
-          export UV_PYTHON_INSTALL_DIR="/workspace/.local/share/uv/python"
+          mkdir -p "$deploy_dir"
           tar --exclude=.git -cf - -C "$GITHUB_WORKSPACE" . | tar -xf - -C "$deploy_dir"
           cd "$deploy_dir"
+          rm -f analyze_deformation.py requirements.txt
+          rm -rf .venv
           npm install --omit=dev --no-audit --no-fund
-          uv python install 3.11
-          uv venv --clear --python 3.11 .venv
-          uv pip install --python .venv/bin/python -r requirements.txt
           echo "Repository files and dependencies installed in $deploy_dir"
