@@ -212,7 +212,9 @@ function trimVideo(inputPath, outputPath, startSeconds, durationSeconds) {
 
 function analyzeDeformation(videoPath, outputDir, settings) {
   return new Promise((resolve, reject) => {
-    const child = spawn(process.env.PYTHON || 'python3', [
+    const virtualenvPython = path.join(__dirname, '.venv', 'bin', 'python');
+    const pythonExecutable = process.env.PYTHON || (fs.existsSync(virtualenvPython) ? virtualenvPython : 'python3');
+    const child = spawn(pythonExecutable, [
       path.join(__dirname, 'analyze_deformation.py'), videoPath, outputDir, JSON.stringify(settings),
     ], { stdio: ['ignore', 'pipe', 'pipe'] });
     let stdout = '';
