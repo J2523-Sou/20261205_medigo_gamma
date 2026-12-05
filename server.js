@@ -371,6 +371,20 @@ app.get('/api/records/compare', requireAuth, (req, res) => {
   })) });
 });
 
+app.get('/api/records/:recordId', requireAuth, (req, res) => {
+  const saved = readSavedRecord(req.params.recordId);
+  if (!saved) return res.status(404).json({ error: '記録が見つかりません。' });
+  const { document } = saved;
+  res.json({
+    id: req.params.recordId,
+    created_at: document.created_at,
+    source_name: document.source_video?.file_name || document.video?.file_name || 'video.mp4',
+    duration_s: document.trim?.duration_s ?? document.video?.duration_s ?? 0,
+    events: Array.isArray(document.events) ? document.events : [],
+    event_definitions: document.event_definitions || {},
+  });
+});
+
 app.get('/api/records/:recordId/video', requireAuth, (req, res) => {
   const saved = readSavedRecord(req.params.recordId);
   if (!saved) return res.sendStatus(404);
