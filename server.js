@@ -23,7 +23,7 @@ if (!Number.isSafeInteger(maxVideoSize) || maxVideoSize < 1) {
 
 fs.mkdirSync(uploadDir, { recursive: true });
 app.disable('x-powered-by');
-app.use(express.json({ limit: '8kb' }));
+app.use(express.json({ limit: '1mb' }));
 
 function getSessionToken(req) {
   const cookies = (req.headers.cookie || '').split(';');
@@ -92,6 +92,52 @@ app.post('/api/login', (req, res) => {
 
 app.get('/api/session', (req, res) => {
   res.json({ authenticated: isAuthenticated(req) });
+});
+
+app.post('/api/annotations', requireAuth, (req, res) => {
+  const payload = req.body;
+  if (!payload || typeof payload !== 'object' || !payload.video || typeof payload.video.file_name !== 'string') {
+    return res.status(400).json({ error: '動画情報がありません。' });
+  }
+  if (!Array.isArray(payload.events) || payload.events.length === 0 || payload.events.length > 5000) {
+    return res.status(400).json({ error: 'フラグがありません、または件数が上限を超えています。' });
+  }
+  const duration = payload.video.duration_s;
+  const validEvents = payload.events.every((entry) =>
+    entry && Number.isSafeInteger(entry.stitch) && entry.stitch > 0 &&
+    ['1', '2', '3', '4', '5', 'R', 'E'].includes(String(entry.event)) &&
+    Number.isFinite(entry.time_s) && entry.time_s >= 0 &&
+    (duration === null || duration === undefined || (Number.isFinite(duration) && entry.time_s <= duration + 0.1))
+  );
+  if (!validEvents) return res.status(400).json({ error: 'フラグの形式または時刻が正しくありません。' });
+  const fps = Number(payload.frame_rate_fps);
+  if (!Number.isFinite(fps) || fps < 1 || fps > 240) {
+    return res.status(400).json({ error: 'fps は 1〜240 の範囲で指定してください。' });
+  }
+
+  const annotationsDir = path.join(uploadDir, 'annotations');
+  fs.mkdirSync(annotationsDir, { recursive: true, mode: 0o700 });
+  try { fs.chmodSync(annotationsDir, 0o700); } catch { /* Keep the process running if chmod is unsupported. */ }
+  const filename = `${crypto.randomUUID()}.json`;
+  const document = {
+    schema_version: 1,
+    created_at: typeof payload.created_at === 'string' ? payload.created_at : new Date().toISOString(),
+    video: {
+      file_name: path.basename(payload.video.file_name).slice(0, 255),
+      size_bytes: Number.isSafeInteger(payload.video.size_bytes) && payload.video.size_bytes >= 0 ? payload.video.size_bytes : null,
+      duration_s: Number.isFinite(duration) && duration >= 0 ? duration : null,
+    },
+    frame_rate_fps: fps,
+    event_definitions: payload.event_definitions && typeof payload.event_definitions === 'object' ? payload.event_definitions : {},
+    events: payload.events.map((entry) => ({
+      video: path.basename(payload.video.file_name).slice(0, 255),
+      stitch: entry.stitch,
+      event: String(entry.event),
+      time_s: Number(entry.time_s.toFixed(3)),
+    })),
+  };
+  fs.writeFileSync(path.join(annotationsDir, filename), `${JSON.stringify(document, null, 2)}\n`, { mode: 0o600, flag: 'wx' });
+  res.status(201).json({ ok: true, filename, event_count: document.events.length });
 });
 
 app.post('/api/logout', (req, res) => {

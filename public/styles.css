@@ -53,6 +53,33 @@ h2 { margin-bottom: 8px; font-size: 18px; letter-spacing: -.02em; }
 .file-picker:hover { border-color: var(--blue); background: #f8faff; }
 .file-icon { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 12px; background: #eef4ff; color: var(--blue); font-size: 23px; }
 .file-info { margin: 10px 0 0; overflow-wrap: anywhere; }
+.annotation-card { border-color: #dbe7fb; }
+.annotation-video { display: block; width: 100%; max-height: 52vh; margin: 14px 0; border-radius: 15px; background: #101927; }
+.playback-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin: 12px 0 16px; }
+.playback-controls .button { min-height: 40px; padding: 0 11px; }
+.fps-control { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); font-size: 12px; }
+.fps-control input { width: 56px; height: 38px; padding: 0 7px; border: 1px solid var(--line); border-radius: 10px; color: var(--ink); }
+.stitch-control { display: flex; align-items: center; gap: 9px; margin: 15px 0 12px; }
+.stitch-control label { font-size: 13px; font-weight: 700; }
+.stitch-control input { width: 76px; height: 42px; padding: 0 10px; border: 1px solid var(--line); border-radius: 11px; font-weight: 700; }
+.flag-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.flag-button { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 7px 9px; border: 1px solid #dce7f8; border-radius: 12px; background: #f6f9ff; color: #244c86; cursor: pointer; text-align: left; font-size: 12px; font-weight: 700; }
+.flag-button:hover { border-color: #8eb2f4; background: #edf4ff; }
+.flag-button kbd { display: grid; place-items: center; flex: 0 0 26px; height: 26px; border: 1px solid #cad9ee; border-radius: 8px; background: #fff; color: #1b5ecc; font-family: inherit; font-size: 13px; }
+.flag-button.secondary-flag { border-color: #e8e2d6; background: #fcfaf6; color: #72552a; }
+.flag-button.secondary-flag kbd { border-color: #e5dccb; color: #72552a; }
+.keyboard-hint { margin: 12px 0; font-size: 11px; }
+.event-table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 13px; }
+.event-table { width: 100%; border-collapse: collapse; font-size: 12px; text-align: left; }
+.event-table th, .event-table td { padding: 10px 9px; border-bottom: 1px solid #edf0f5; white-space: nowrap; }
+.event-table th { background: #f8fafd; color: var(--muted); font-weight: 700; }
+.event-table tbody tr:last-child td { border-bottom: 0; }
+.event-table tbody tr:hover { background: #f7faff; }
+.event-time { color: var(--blue); cursor: pointer; font-variant-numeric: tabular-nums; font-weight: 700; }
+.delete-event { min-height: 28px; padding: 0 8px; border: 0; border-radius: 8px; background: #fff0f1; color: var(--red); cursor: pointer; font-size: 11px; }
+.empty-events { margin: 0; padding: 14px; font-size: 12px; text-align: center; }
+.annotation-actions { margin-top: 14px; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
 .file-size, .progress-label { color: var(--muted); font-size: 12px; }
 .upload-card progress { display: block; width: 100%; height: 9px; overflow: hidden; border: 0; border-radius: 99px; accent-color: var(--blue); }
 .upload-card progress::-webkit-progress-bar { border-radius: 99px; background: #edf1f7; }
@@ -71,6 +98,8 @@ footer { padding: 4px 8px; text-align: center; font-size: 11px; }
   .preview-wrap { min-height: 190px; }
   .button-row .button { flex: 1 1 auto; }
   .button-row .quiet { flex: 0 0 auto; }
+  .flag-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .flag-button { min-height: 45px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
