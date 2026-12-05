@@ -82,6 +82,54 @@
           <p id="file-info" class="file-info muted">動画ファイルが選択されていません。</p>
         </section>
 
+        <section id="annotation-panel" class="card annotation-card" hidden aria-labelledby="annotation-title">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">MANUAL TAGGING</p>
+              <h2 id="annotation-title">動画にフラグを付ける</h2>
+            </div>
+            <span id="annotation-duration" class="file-size"></span>
+          </div>
+          <p class="muted">再生中にキーを押すか、工程ボタンを押すと現在時刻を記録します。数字キーは同じ針の同じイベントを上書きし、R・E は押すたびに追加されます。</p>
+          <video id="annotation-video" class="annotation-video" controls playsinline></video>
+          <div class="playback-controls" aria-label="再生とコマ送り">
+            <button class="button quiet" type="button" data-playback-rate="0.5">0.5×</button>
+            <button class="button quiet" type="button" data-playback-rate="1">1×</button>
+            <button id="frame-back" class="button secondary" type="button">← 1コマ</button>
+            <label class="fps-control" for="frame-rate">fps
+              <input id="frame-rate" type="number" min="1" max="240" value="60" inputmode="numeric">
+            </label>
+            <button id="frame-forward" class="button secondary" type="button">1コマ →</button>
+          </div>
+          <div class="stitch-control">
+            <label for="stitch-number">針番号</label>
+            <input id="stitch-number" type="number" min="1" step="1" value="1" inputmode="numeric">
+            <span id="next-event" class="muted">次の記録: ① 準備</span>
+          </div>
+          <div class="flag-grid" aria-label="イベントを記録">
+            <button class="flag-button" type="button" data-event="1"><kbd>1</kbd><span>① 準備</span></button>
+            <button class="flag-button" type="button" data-event="2"><kbd>2</kbd><span>② 運針</span></button>
+            <button class="flag-button" type="button" data-event="3"><kbd>3</kbd><span>③ 引き抜き</span></button>
+            <button class="flag-button" type="button" data-event="4"><kbd>4</kbd><span>④ 結紮</span></button>
+            <button class="flag-button" type="button" data-event="5"><kbd>5</kbd><span>1針終了</span></button>
+            <button class="flag-button secondary-flag" type="button" data-event="R"><kbd>R</kbd><span>持ち直し</span></button>
+            <button class="flag-button secondary-flag" type="button" data-event="E"><kbd>E</kbd><span>刺し直し</span></button>
+          </div>
+          <p class="keyboard-hint muted">← / →: 1コマ移動　·　1〜5: 工程イベント　·　R: 持ち直し　·　E: 刺し直し</p>
+          <div class="event-table-wrap">
+            <table class="event-table">
+              <thead><tr><th>針</th><th>イベント</th><th>時刻</th><th><span class="visually-hidden">操作</span></th></tr></thead>
+              <tbody id="events-table-body"></tbody>
+            </table>
+            <p id="empty-events" class="empty-events muted">イベントはまだ記録されていません。</p>
+          </div>
+          <div class="button-row annotation-actions">
+            <button id="upload-annotations" class="button primary" type="button" disabled>フラグを JSON でサーバーへ送信</button>
+            <button id="clear-annotations" class="button quiet" type="button" disabled>記録を消去</button>
+          </div>
+          <p id="annotation-message" class="message" role="status"></p>
+        </section>
+
         <section id="upload-status" class="card upload-card" hidden aria-live="polite">
           <div class="section-heading">
             <div>

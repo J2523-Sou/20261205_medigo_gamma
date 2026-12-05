@@ -23,6 +23,17 @@ const statusTitle = document.querySelector('#status-title');
 const statusMessage = document.querySelector('#status-message');
 const uploadProgress = document.querySelector('#upload-progress');
 const progressLabel = document.querySelector('#progress-label');
+const annotationPanel = document.querySelector('#annotation-panel');
+const annotationVideo = document.querySelector('#annotation-video');
+const annotationDuration = document.querySelector('#annotation-duration');
+const frameRateInput = document.querySelector('#frame-rate');
+const stitchNumberInput = document.querySelector('#stitch-number');
+const nextEventLabel = document.querySelector('#next-event');
+const eventsTableBody = document.querySelector('#events-table-body');
+const emptyEvents = document.querySelector('#empty-events');
+const uploadAnnotationsButton = document.querySelector('#upload-annotations');
+const clearAnnotationsButton = document.querySelector('#clear-annotations');
+const annotationMessage = document.querySelector('#annotation-message');
 
 let cameraStream;
 let recorder;
@@ -30,6 +41,19 @@ let recordedChunks = [];
 let recordedBlob;
 let selectedFile;
 let recordedUrl;
+let annotationUrl;
+let annotationEvents = [];
+let nextEventId = 1;
+
+const eventDescriptions = {
+  '1': { short: '① 準備', detail: '持針器で針をつかんだ瞬間' },
+  '2': { short: '② 運針', detail: '針先が組織に触れた瞬間' },
+  '3': { short: '③ 引き抜き', detail: '反対側から針先が出た瞬間' },
+  '4': { short: '④ 結紮', detail: '糸を器具に巻き始めた瞬間' },
+  '5': { short: '1針終了', detail: '最後の結び目を締め、糸から手を離した瞬間' },
+  R: { short: '持ち直し', detail: '針をつかみ直した' },
+  E: { short: '刺し直し', detail: '針を抜いて刺し直した' },
+};
 
 function setMessage(element, text, tone = '') {
   element.textContent = text;
@@ -190,6 +214,187 @@ videoFileInput.addEventListener('change', () => {
   uploadFileButton.disabled = !selectedFile;
   fileLabel.textContent = selectedFile?.name || '動画ファイルを選択';
   fileInfo.textContent = selectedFile ? `${selectedFile.name} · ${formatSize(selectedFile.size)}` : '動画ファイルが選択されていません。';
+  loadAnnotationVideo(selectedFile);
+});
+
+function loadAnnotationVideo(file) {
+  if (annotationUrl) URL.revokeObjectURL(annotationUrl);
+  annotationUrl = undefined;
+  annotationVideo.pause();
+  annotationVideo.removeAttribute('src');
+  annotationVideo.load();
+  annotationEvents = [];
+  nextEventId = 1;
+  stitchNumberInput.value = '1';
+  renderAnnotationEvents();
+  annotationPanel.hidden = !file;
+  setMessage(annotationMessage, '');
+  if (!file) return;
+  if (!file.type.startsWith('video/')) {
+    annotationPanel.hidden = true;
+    setMessage(annotationMessage, '動画ファイルを選択してください。', 'error');
+    return;
+  }
+  annotationUrl = URL.createObjectURL(file);
+  annotationVideo.src = annotationUrl;
+  annotationVideo.load();
+  annotationVideo.addEventListener('loadedmetadata', () => {
+    annotationDuration.textContent = Number.isFinite(annotationVideo.duration) ? `${annotationVideo.duration.toFixed(2)} 秒` : '';
+  }, { once: true });
+  setMessage(annotationMessage, '動画を読み込みました。再生中にキーを押すと、その時刻へフラグを記録します。');
+}
+
+function currentStitch() {
+  const stitch = Number(stitchNumberInput.value);
+  return Number.isSafeInteger(stitch) && stitch > 0 ? stitch : 1;
+}
+
+function updateNextEvent() {
+  const stitch = currentStitch();
+  const marked = new Set(annotationEvents.filter((entry) => entry.stitch === stitch && /^[1-5]$/.test(entry.event)).map((entry) => entry.event));
+  const next = ['1', '2', '3', '4', '5'].find((event) => !marked.has(event));
+  nextEventLabel.textContent = next ? `次の記録: ${eventDescriptions[next].short}` : 'この針の工程は記録済み';
+}
+
+function renderAnnotationEvents() {
+  const sorted = [...annotationEvents].sort((a, b) => a.stitch - b.stitch || a.time_s - b.time_s || a.id - b.id);
+  eventsTableBody.replaceChildren();
+  for (const entry of sorted) {
+    const row = document.createElement('tr');
+    const stitchCell = document.createElement('td');
+    stitchCell.textContent = String(entry.stitch);
+    const eventCell = document.createElement('td');
+    eventCell.textContent = `${entry.event} · ${eventDescriptions[entry.event].short}`;
+    const timeCell = document.createElement('td');
+    const seekButton = document.createElement('button');
+    seekButton.type = 'button';
+    seekButton.className = 'event-time';
+    seekButton.textContent = `${entry.time_s.toFixed(3)} s`;
+    seekButton.title = '動画のこの時刻へ移動';
+    seekButton.addEventListener('click', () => {
+      stitchNumberInput.value = String(entry.stitch);
+      annotationVideo.currentTime = entry.time_s;
+      updateNextEvent();
+    });
+    timeCell.append(seekButton);
+    const actionCell = document.createElement('td');
+    const deleteButton = document.createElement('button');
+    deleteButton.type = 'button';
+    deleteButton.className = 'delete-event';
+    deleteButton.textContent = '削除';
+    deleteButton.setAttribute('aria-label', `${entry.stitch}針目 ${entry.event} のフラグを削除`);
+    deleteButton.addEventListener('click', () => {
+      annotationEvents = annotationEvents.filter((item) => item.id !== entry.id);
+      renderAnnotationEvents();
+    });
+    actionCell.append(deleteButton);
+    row.append(stitchCell, eventCell, timeCell, actionCell);
+    eventsTableBody.append(row);
+  }
+  emptyEvents.hidden = annotationEvents.length > 0;
+  uploadAnnotationsButton.disabled = annotationEvents.length === 0;
+  clearAnnotationsButton.disabled = annotationEvents.length === 0;
+  updateNextEvent();
+}
+
+function recordAnnotation(eventCode) {
+  if (!selectedFile || annotationPanel.hidden) return;
+  const stitch = currentStitch();
+  const event = String(eventCode).toUpperCase();
+  const time = Number(annotationVideo.currentTime || 0);
+  if (!Number.isFinite(time)) return;
+  const timestamp = Number(time.toFixed(3));
+  const existing = /^[1-5]$/.test(event)
+    ? annotationEvents.find((entry) => entry.stitch === stitch && entry.event === event)
+    : undefined;
+  const entry = { id: existing?.id || nextEventId++, stitch, event, time_s: timestamp };
+  if (existing) {
+    annotationEvents = annotationEvents.map((item) => item.id === existing.id ? entry : item);
+    setMessage(annotationMessage, `${stitch}針目の「${eventDescriptions[event].short}」を ${timestamp.toFixed(3)} 秒に修正しました。`, 'success');
+  } else {
+    annotationEvents.push(entry);
+    setMessage(annotationMessage, `${stitch}針目に「${eventDescriptions[event].short}」を ${timestamp.toFixed(3)} 秒で記録しました。`, 'success');
+    if (event === '5') stitchNumberInput.value = String(stitch + 1);
+  }
+  renderAnnotationEvents();
+}
+
+function moveOneFrame(direction) {
+  const fps = Math.max(1, Math.min(240, Number(frameRateInput.value) || 60));
+  const duration = Number.isFinite(annotationVideo.duration) ? annotationVideo.duration : Number.POSITIVE_INFINITY;
+  annotationVideo.currentTime = Math.max(0, Math.min(duration, annotationVideo.currentTime + direction / fps));
+}
+
+document.querySelector('#frame-back').addEventListener('click', () => moveOneFrame(-1));
+document.querySelector('#frame-forward').addEventListener('click', () => moveOneFrame(1));
+document.querySelectorAll('[data-playback-rate]').forEach((button) => {
+  button.addEventListener('click', () => { annotationVideo.playbackRate = Number(button.dataset.playbackRate); });
+});
+document.querySelectorAll('[data-event]').forEach((button) => {
+  button.addEventListener('click', () => recordAnnotation(button.dataset.event));
+});
+stitchNumberInput.addEventListener('input', updateNextEvent);
+
+document.addEventListener('keydown', (event) => {
+  if (appPanel.hidden || annotationPanel.hidden || event.metaKey || event.ctrlKey || event.altKey) return;
+  const target = event.target;
+  if (target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(target.tagName))) return;
+  if (event.key === 'ArrowLeft') {
+    event.preventDefault();
+    moveOneFrame(-1);
+    return;
+  }
+  if (event.key === 'ArrowRight') {
+    event.preventDefault();
+    moveOneFrame(1);
+    return;
+  }
+  const key = event.key.toUpperCase();
+  if (/^[1-5RE]$/.test(key)) {
+    event.preventDefault();
+    recordAnnotation(key);
+  }
+});
+
+clearAnnotationsButton.addEventListener('click', () => {
+  annotationEvents = [];
+  nextEventId = 1;
+  stitchNumberInput.value = '1';
+  renderAnnotationEvents();
+  setMessage(annotationMessage, 'フラグをすべて消去しました。');
+});
+
+uploadAnnotationsButton.addEventListener('click', async () => {
+  if (!selectedFile || annotationEvents.length === 0) return;
+  uploadAnnotationsButton.disabled = true;
+  setMessage(annotationMessage, 'JSON をサーバーへ送信しています…');
+  const payload = {
+    schema_version: 1,
+    created_at: new Date().toISOString(),
+    video: {
+      file_name: selectedFile.name,
+      size_bytes: selectedFile.size,
+      duration_s: Number.isFinite(annotationVideo.duration) ? Number(annotationVideo.duration.toFixed(3)) : null,
+    },
+    frame_rate_fps: Math.max(1, Math.min(240, Number(frameRateInput.value) || 60)),
+    event_definitions: Object.fromEntries(Object.entries(eventDescriptions).map(([code, definition]) => [code, definition.detail])),
+    events: annotationEvents
+      .slice()
+      .sort((a, b) => a.stitch - b.stitch || a.time_s - b.time_s || a.id - b.id)
+      .map(({ stitch, event, time_s }) => ({ video: selectedFile.name, stitch, event, time_s })),
+  };
+  try {
+    const result = await request('/api/annotations', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    setMessage(annotationMessage, `フラグを ${result.filename} としてサーバーに保存しました。`, 'success');
+  } catch (error) {
+    setMessage(annotationMessage, error.message, 'error');
+  } finally {
+    uploadAnnotationsButton.disabled = annotationEvents.length === 0;
+  }
 });
 
 function uploadVideo(blob, filename, source) {
