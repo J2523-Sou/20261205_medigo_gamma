@@ -25,4 +25,6 @@ jobs:
           deploy_dir="/workspace/app"
           mkdir -p "$deploy_dir"
           tar --exclude=.git -cf - -C "$GITHUB_WORKSPACE" . | tar -xf - -C "$deploy_dir"
-          echo "Repository files copied to $deploy_dir"
+          cd "$deploy_dir"
+          npm install --omit=dev --no-audit --no-fund
+          echo "Repository files and dependencies installed in $deploy_dir"

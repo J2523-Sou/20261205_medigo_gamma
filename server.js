@@ -1,8 +1,10 @@
 const crypto = require('node:crypto');
+const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 const express = require('express');
 const multer = require('multer');
+const ffmpegPath = require('ffmpeg-static');
 
 const app = express();
 const port = Number(process.env.PORT || 3000);
@@ -179,6 +181,145 @@ app.post('/api/upload', requireAuth, upload.single('video'), (req, res) => {
     originalName: path.basename(req.file.originalname).slice(0, 255),
     size: req.file.size,
   });
+});
+
+function trimVideo(inputPath, outputPath, startSeconds, durationSeconds) {
+  return new Promise((resolve, reject) => {
+    if (!ffmpegPath) return reject(new Error('このサーバー向けの FFmpeg が見つかりません。'));
+    const args = [
+      '-hide_banner', '-loglevel', 'error', '-y',
+      '-ss', startSeconds.toFixed(3),
+      '-i', inputPath,
+      '-t', durationSeconds.toFixed(3),
+      '-map', '0:v:0', '-map', '0:a?',
+      '-sn', '-dn',
+      '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p',
+      '-c:a', 'aac', '-b:a', '128k',
+      '-movflags', '+faststart', '-avoid_negative_ts', 'make_zero',
+      outputPath,
+    ];
+    const child = spawn(ffmpegPath, args, { stdio: ['ignore', 'ignore', 'pipe'] });
+    let stderr = '';
+    child.stderr.setEncoding('utf8');
+    child.stderr.on('data', (chunk) => { if (stderr.length < 6000) stderr += chunk; });
+    child.once('error', reject);
+    child.once('close', (code) => {
+      if (code === 0) resolve();
+      else reject(new Error(stderr.trim() || `FFmpeg exited with code ${code}.`));
+    });
+  });
+}
+
+app.post('/api/records', requireAuth, upload.single('video'), async (req, res) => {
+  const sourcePath = req.file?.path;
+  let recordDirectory;
+  let succeeded = false;
+  try {
+    if (!req.file) return res.status(400).json({ error: '動画ファイルがありません。' });
+    let payload;
+    try { payload = JSON.parse(req.body.annotations || ''); } catch {
+      return res.status(400).json({ error: 'フラグ JSON を読み取れません。' });
+    }
+    if (!payload || !payload.video || !Array.isArray(payload.events)) {
+      return res.status(400).json({ error: '動画またはフラグの情報がありません。' });
+    }
+    if (payload.events.length === 0 || payload.events.length > 5000) {
+      return res.status(400).json({ error: 'フラグがありません、または件数が上限を超えています。' });
+    }
+    const start = Number(payload.trim?.start_s);
+    const end = Number(payload.trim?.end_s);
+    const sourceDuration = payload.video.duration_s;
+    if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end <= start ||
+      (Number.isFinite(sourceDuration) && end > sourceDuration + 0.02)) {
+      return res.status(400).json({ error: '縫合開始・終了の時刻が正しくありません。' });
+    }
+    const fps = Number(payload.frame_rate_fps);
+    if (!Number.isFinite(fps) || fps < 1 || fps > 240) {
+      return res.status(400).json({ error: 'fps は 1〜240 の範囲で指定してください。' });
+    }
+    const validEvents = payload.events.every((entry) =>
+      entry && Number.isSafeInteger(entry.stitch) && entry.stitch > 0 &&
+      ['1', '2', '3', '4', '5', 'R', 'E'].includes(String(entry.event)) &&
+      Number.isFinite(entry.time_s) && entry.time_s >= 0 &&
+      (!Number.isFinite(sourceDuration) || entry.time_s <= sourceDuration + 0.02)
+    );
+    if (!validEvents) return res.status(400).json({ error: 'フラグの形式または時刻が正しくありません。' });
+
+    const includedEvents = payload.events.filter((entry) => entry.time_s >= start && entry.time_s <= end);
+    if (includedEvents.length === 0) {
+      return res.status(400).json({ error: '縫合区間内にフラグがありません。区間またはフラグを確認してください。' });
+    }
+
+    const recordId = crypto.randomUUID();
+    const recordsRoot = path.join(uploadDir, 'records');
+    fs.mkdirSync(recordsRoot, { recursive: true, mode: 0o700 });
+    recordDirectory = path.join(recordsRoot, recordId);
+    fs.mkdirSync(recordDirectory, { mode: 0o700 });
+    const videoFilename = 'video.mp4';
+    const jsonFilename = 'flags.json';
+    const outputVideoPath = path.join(recordDirectory, videoFilename);
+    const trimDuration = end - start;
+    await trimVideo(sourcePath, outputVideoPath, start, trimDuration);
+    fs.chmodSync(outputVideoPath, 0o600);
+
+    const safeSourceName = path.basename(String(payload.video.file_name || req.file.originalname)).slice(0, 255);
+    const tagEvents = includedEvents
+      .slice()
+      .sort((a, b) => a.stitch - b.stitch || a.time_s - b.time_s)
+      .map((entry) => ({
+        video: videoFilename,
+        stitch: entry.stitch,
+        event: String(entry.event),
+        time_s: Number((entry.time_s - start).toFixed(3)),
+        source_time_s: Number(entry.time_s.toFixed(3)),
+      }));
+    const normalizedEvents = [
+      { video: videoFilename, stitch: 0, event: 'STITCH_START', time_s: 0, source_time_s: Number(start.toFixed(3)) },
+      ...tagEvents,
+      { video: videoFilename, stitch: 0, event: 'STITCH_END', time_s: Number(trimDuration.toFixed(3)), source_time_s: Number(end.toFixed(3)) },
+    ].sort((a, b) => a.time_s - b.time_s || a.stitch - b.stitch);
+    const document = {
+      schema_version: 2,
+      created_at: typeof payload.created_at === 'string' ? payload.created_at : new Date().toISOString(),
+      video: {
+        file_name: videoFilename,
+        size_bytes: fs.statSync(outputVideoPath).size,
+        duration_s: Number(trimDuration.toFixed(3)),
+      },
+      source_video: {
+        file_name: safeSourceName,
+        size_bytes: req.file.size,
+        duration_s: Number.isFinite(sourceDuration) ? sourceDuration : null,
+        source: payload.video.source === 'recording' ? 'recording' : 'file',
+      },
+      trim: {
+        stitch_start_source_s: Number(start.toFixed(3)),
+        stitch_end_source_s: Number(end.toFixed(3)),
+        offset_s: Number(start.toFixed(3)),
+        duration_s: Number(trimDuration.toFixed(3)),
+      },
+      frame_rate_fps: fps,
+      event_definitions: payload.event_definitions && typeof payload.event_definitions === 'object' ? payload.event_definitions : {},
+      events: normalizedEvents,
+    };
+    fs.writeFileSync(path.join(recordDirectory, jsonFilename), `${JSON.stringify(document, null, 2)}\n`, { mode: 0o600, flag: 'wx' });
+    succeeded = true;
+    res.status(201).json({
+      ok: true,
+      record_id: recordId,
+      video_filename: `${recordId}/${videoFilename}`,
+      json_filename: `${recordId}/${jsonFilename}`,
+      event_count: normalizedEvents.length,
+      tag_count: tagEvents.length,
+      duration_s: document.trim.duration_s,
+    });
+  } catch (error) {
+    console.error('Record upload failed:', error.message);
+    if (!res.headersSent) res.status(500).json({ error: '動画の切り出しまたは保存に失敗しました。' });
+  } finally {
+    if (sourcePath && fs.existsSync(sourcePath)) fs.rmSync(sourcePath, { force: true });
+    if (!succeeded && recordDirectory && fs.existsSync(recordDirectory)) fs.rmSync(recordDirectory, { recursive: true, force: true });
+  }
 });
 
 app.use(express.static(path.join(__dirname, 'public'), {
