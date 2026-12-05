@@ -76,31 +76,6 @@
           </div>
           <p class="muted">再生中にキーを押すか、工程ボタンを押すと現在時刻を記録します。数字キーは同じ針の同じイベントを上書きし、R・E は押すたびに追加されます。</p>
           <video id="annotation-video" class="annotation-video" controls playsinline></video>
-          <div class="deformation-setup">
-            <div class="section-heading">
-              <div>
-                <p class="eyebrow">NON-CONTACT MEASUREMENT</p>
-                <h3>模擬組織の変形を測定</h3>
-              </div>
-              <span id="deformation-scale-value" class="file-size">スケール未設定</span>
-            </div>
-            <p class="muted">動画の1フレームを表示し、模擬組織の範囲を選択します。動画に写った定規を使って縮尺を校正してください。手や器具が頻繁に通る場所はROIから外します。</p>
-            <div class="roi-toolbar">
-              <button id="refresh-roi-frame" class="button quiet" type="button">現在のフレームを表示</button>
-              <button id="roi-mode-button" class="button secondary active" type="button">組織範囲を選ぶ</button>
-              <button id="scale-mode-button" class="button quiet" type="button">定規の長さを測る</button>
-            </div>
-            <canvas id="roi-canvas" class="roi-canvas" aria-label="組織測定範囲の選択"></canvas>
-            <div class="deformation-inputs">
-              <label for="calibration-length-mm">定規上の距離 (mm)
-                <input id="calibration-length-mm" type="number" min="1" max="500" step="1" value="10" inputmode="numeric">
-              </label>
-              <label for="deformation-threshold">変形面積のしきい値 (mm)
-                <input id="deformation-threshold" type="number" min="0.05" max="20" step="0.05" value="0.5" inputmode="decimal">
-              </label>
-            </div>
-            <p id="deformation-setup-message" class="message" role="status">動画を読み込むと、ROIとスケールを設定できます。</p>
-          </div>
           <div class="playback-controls" aria-label="再生とコマ送り">
             <button class="button quiet" type="button" data-playback-rate="0.5">0.5×</button>
             <button class="button quiet" type="button" data-playback-rate="1">1×</button>
@@ -165,21 +140,6 @@
           </div>
           <progress id="upload-progress" value="0" max="100">0%</progress>
           <p id="status-message" class="message"></p>
-          <section id="deformation-results" class="deformation-results" hidden aria-labelledby="deformation-result-title">
-            <h3 id="deformation-result-title">変形解析</h3>
-            <div class="deformation-metrics">
-              <div><span>ピーク変位 (P99)</span><strong id="metric-peak-displacement">-</strong></div>
-              <div><span>変形面積</span><strong id="metric-peak-area">-</strong></div>
-              <div><span>累積変形量</span><strong id="metric-cumulative">-</strong></div>
-              <div><span>終了後の残留変位</span><strong id="metric-residual">-</strong></div>
-            </div>
-            <figure class="heatmap-figure">
-              <img id="peak-heatmap" alt="最大変位時の変形ヒートマップ">
-              <figcaption id="heatmap-caption" class="muted"></figcaption>
-            </figure>
-            <canvas id="deformation-chart" class="deformation-chart" aria-label="縫合中の変位の推移"></canvas>
-            <p class="muted small-note">変位は上面映像の2D画像面上で計算した指標です。高さ方向の変形や組織損傷そのものを直接測る値ではありません。</p>
-          </section>
         </section>
 
         <section class="card comparison-card" aria-labelledby="comparison-title">
@@ -190,7 +150,7 @@
             </div>
             <button id="refresh-comparison-records" class="button quiet" type="button">記録を更新</button>
           </div>
-          <p class="muted">サーバーに保存済みの解析記録から2件を選び、動画・変位指標・時系列・ヒートマップを見比べます。</p>
+          <p class="muted">サーバーに保存済みの動画から2件を選び、並べて再生します。</p>
           <div class="comparison-selectors">
             <label for="comparison-left">動画 A
               <select id="comparison-left"><option value="">記録を読み込み中…</option></select>
@@ -208,19 +168,6 @@
               <figure><figcaption id="comparison-left-title" class="comparison-title"></figcaption><video id="comparison-left-video" controls playsinline preload="metadata"></video></figure>
               <figure><figcaption id="comparison-right-title" class="comparison-title"></figcaption><video id="comparison-right-video" controls playsinline preload="metadata"></video></figure>
             </div>
-            <div class="comparison-metrics-wrap">
-              <table class="comparison-metrics">
-                <thead><tr><th>指標</th><th id="comparison-left-heading">動画 A</th><th id="comparison-right-heading">動画 B</th><th>差 (B − A)</th></tr></thead>
-                <tbody id="comparison-metrics-body"></tbody>
-              </table>
-            </div>
-            <div class="comparison-heatmaps">
-              <figure><figcaption>動画 A のピーク変位</figcaption><img id="comparison-left-heatmap" alt="動画Aの変形ヒートマップ"></figure>
-              <figure><figcaption>動画 B のピーク変位</figcaption><img id="comparison-right-heatmap" alt="動画Bの変形ヒートマップ"></figure>
-            </div>
-            <h3 class="comparison-chart-title">変位時系列（縫合開始からの経過秒）</h3>
-            <canvas id="comparison-chart" class="deformation-chart comparison-chart" aria-label="2動画の変位時系列比較"></canvas>
-            <p class="muted small-note">同じカメラ位置・照明・縮尺・組織範囲で撮影した記録を比較してください。表示値は技能の確定スコアではなく、2D変位の比較指標です。</p>
           </div>
         </section>
       </section>
