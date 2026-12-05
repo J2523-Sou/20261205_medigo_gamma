@@ -547,9 +547,10 @@ function uploadTrimmedRecord() {
       uploadProgress.value = 100;
       progressLabel.textContent = '100%';
       statusTitle.textContent = '送信完了';
-      setMessage(statusMessage, `切り出し動画 ${result.video_filename} とフラグ JSON ${result.json_filename} を保存しました。`,'success');
+      setMessage(statusMessage, '記録を保存しました。イベント時間の結果ページを開きます。','success');
       setMessage(annotationMessage, `送信完了。縫合開始からの秒数に補正した工程フラグ ${result.tag_count} 件と開始・終了マーカーを保存しました。`, 'success');
       loadComparisonRecords();
+      window.location.assign(`/result.html?id=${encodeURIComponent(result.record_id)}`);
     } else {
       statusTitle.textContent = '送信できませんでした';
       const message = result.error || '通信エラーが発生しました。';
