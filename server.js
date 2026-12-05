@@ -26,6 +26,10 @@ if (!Number.isSafeInteger(maxVideoSize) || maxVideoSize < 1) {
 fs.mkdirSync(uploadDir, { recursive: true });
 app.disable('x-powered-by');
 app.use(express.json({ limit: '1mb' }));
+app.use('/api', (_req, res, next) => {
+  res.setHeader('Cache-Control', 'no-store');
+  next();
+});
 
 function getSessionToken(req) {
   const cookies = (req.headers.cookie || '').split(';');
@@ -393,7 +397,10 @@ app.get('/api/records/:recordId/video', requireAuth, (req, res) => {
 
 app.use(express.static(path.join(__dirname, 'public'), {
   etag: true,
-  maxAge: '1h',
+  maxAge: 0,
+  setHeaders(res, filePath) {
+    if (/\.(?:html|js|css)$/i.test(filePath)) res.setHeader('Cache-Control', 'no-cache');
+  },
 }));
 
 app.use((err, _req, res, _next) => {

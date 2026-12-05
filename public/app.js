@@ -17,6 +17,7 @@ const statusTitle = document.querySelector('#status-title');
 const statusMessage = document.querySelector('#status-message');
 const uploadProgress = document.querySelector('#upload-progress');
 const progressLabel = document.querySelector('#progress-label');
+const uploadResultLink = document.querySelector('#upload-result-link');
 const annotationPanel = document.querySelector('#annotation-panel');
 const annotationVideo = document.querySelector('#annotation-video');
 const annotationDuration = document.querySelector('#annotation-duration');
@@ -83,7 +84,7 @@ async function request(url, options = {}) {
   const response = await fetch(url, { credentials: 'same-origin', ...options });
   let data;
   try { data = await response.json(); } catch { data = {}; }
-  if (!response.ok) throw new Error(data.error || '通信に失敗しました。');
+  if (!response.ok) throw new Error(`${data.error || '通信に失敗しました。'} (HTTP ${response.status})`);
   return data;
 }
 
@@ -543,6 +544,13 @@ function uploadTrimmedRecord() {
     try { result = JSON.parse(xhr.responseText); } catch { /* Use the generic message below. */ }
     uploadInProgress = false;
     if (xhr.status >= 200 && xhr.status < 300) {
+      if (!result.record_id) {
+        statusTitle.textContent = '送信結果を確認できません';
+        setMessage(statusMessage, 'サーバーから記録IDが返っていません。画面を再読み込みしてからもう一度お試しください。', 'error');
+        uploadInProgress = false;
+        updateTrimState();
+        return;
+      }
       uploadComplete = true;
       uploadProgress.value = 100;
       progressLabel.textContent = '100%';
@@ -550,7 +558,10 @@ function uploadTrimmedRecord() {
       setMessage(statusMessage, '記録を保存しました。イベント時間の結果ページを開きます。','success');
       setMessage(annotationMessage, `送信完了。縫合開始からの秒数に補正した工程フラグ ${result.tag_count} 件と開始・終了マーカーを保存しました。`, 'success');
       loadComparisonRecords();
-      window.location.assign(`/result.html?id=${encodeURIComponent(result.record_id)}`);
+      const resultUrl = `/result.html?id=${encodeURIComponent(result.record_id)}`;
+      uploadResultLink.href = resultUrl;
+      uploadResultLink.hidden = false;
+      window.location.replace(resultUrl);
     } else {
       statusTitle.textContent = '送信できませんでした';
       const message = result.error || '通信エラーが発生しました。';
