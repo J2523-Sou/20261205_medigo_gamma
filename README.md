@@ -22,4 +22,8 @@ npm start
 
 ## デプロイ
 
-`main` への push で GitHub Actions が self-hosted Linux runner を使い `/workspace/app` へファイルを同期し、Node.js依存関係をインストールします。
+`main` への push で GitHub Actions が self-hosted Linux runner を使い `/workspace` 直下へファイルを同期し、Node.js依存関係をインストールします。
+
+## 変位推定の研究用パイプライン
+
+模擬組織の画像変位を扱う実験用コードは [`suturing_motion/README.md`](suturing_motion/README.md) を参照してください。取得元・権利条件を記録し、明示承認済みデータのみ取得する構成です。

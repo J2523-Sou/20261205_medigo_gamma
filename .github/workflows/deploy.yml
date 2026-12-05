@@ -22,7 +22,7 @@ jobs:
       - name: Copy files and install dependencies
         shell: bash
         run: |
-          deploy_dir="/workspace/app"
+          deploy_dir="/workspace"
           mkdir -p "$deploy_dir"
           tar --exclude=.git -cf - -C "$GITHUB_WORKSPACE" . | tar -xf - -C "$deploy_dir"
           cd "$deploy_dir"

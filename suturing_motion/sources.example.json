@@ -1,0 +1,16 @@
+{
+  "sources": [
+    {
+      "id": "replace_with_dataset_id",
+      "title": "Replace with dataset title",
+      "landing_page": "https://example.org/dataset",
+      "license_name": "Specify exact license or terms",
+      "license_url": "https://example.org/license",
+      "rights_basis": "pending",
+      "approved_for_download": false,
+      "approved_by": "",
+      "approved_date": "",
+      "downloads": []
+    }
+  ]
+}
