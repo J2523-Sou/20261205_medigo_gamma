@@ -27,48 +27,46 @@ function formatDuration(seconds) {
   return `${minutes} 分 ${String(remainder).padStart(2, '0')} 秒`;
 }
 
-function summarize(record) {
+function buildIntervals(record) {
   const duration = Math.max(0, Number(record.duration_s) || 0);
   const events = Array.isArray(record.events) ? record.events : [];
-  const markers = [
-    { event: 'STITCH_START', time_s: 0 },
-    ...events.filter((entry) => entry && Number.isFinite(Number(entry.time_s)))
-      .map((entry) => ({ event: String(entry.event), time_s: Number(entry.time_s) })),
-    { event: 'STITCH_END', time_s: duration },
-  ].sort((a, b) => a.time_s - b.time_s);
-
-  const totals = new Map();
-  for (let index = 0; index < markers.length - 1; index += 1) {
-    const current = markers[index];
-    const next = markers[index + 1];
-    const seconds = Math.max(0, Math.min(duration, next.time_s) - Math.max(0, current.time_s));
-    if (seconds > 0 && current.event !== 'STITCH_END') {
-      totals.set(current.event, (totals.get(current.event) || 0) + seconds);
-    }
+  const markers = events
+    .filter((entry) => entry && !String(entry.event).startsWith('STITCH_') && Number.isFinite(Number(entry.time_s)))
+    .map((entry, index) => ({ event: String(entry.event), stitch: Number(entry.stitch) || 0, time_s: Number(entry.time_s), index }))
+    .sort((a, b) => a.time_s - b.time_s || a.index - b.index);
+  const intervals = [];
+  let cursor = 0;
+  let active = { event: 'STITCH_START', stitch: 0 };
+  for (const marker of markers) {
+    const time = Math.max(cursor, Math.min(duration, marker.time_s));
+    if (time > cursor) intervals.push({ ...active, start_s: cursor, end_s: time, duration_s: time - cursor });
+    cursor = time;
+    active = marker;
   }
-  if (!totals.size && duration > 0) totals.set('STITCH_START', duration);
-  return { duration, events, totals };
+  if (duration > cursor) intervals.push({ ...active, start_s: cursor, end_s: duration, duration_s: duration - cursor });
+  if (!intervals.length && duration > 0) intervals.push({ event: 'STITCH_START', stitch: 0, start_s: 0, end_s: duration, duration_s: duration });
+  return { duration, events: markers, intervals };
 }
 
 function renderSummary(record) {
-  const { duration, events, totals } = summarize(record);
+  const { duration, events, intervals } = buildIntervals(record);
   document.querySelector('#result-total-time').textContent = formatDuration(duration);
   document.querySelector('#result-event-count').textContent = `${events.filter((event) => !String(event.event).startsWith('STITCH_')).length} 件`;
   document.querySelector('#result-record-name').textContent = `${record.title || '縫合記録'} · 元動画: ${record.source_name || '動画'} · ${record.created_at ? new Date(record.created_at).toLocaleString() : '日時不明'}`;
 
-  const entries = [...totals.entries()].sort((a, b) => b[1] - a[1]);
   const bar = document.querySelector('#time-breakdown-bar');
   const list = document.querySelector('#time-breakdown-list');
   bar.replaceChildren();
   list.replaceChildren();
   if (duration > 0) {
-    for (const [code, seconds] of entries) {
+    for (const interval of intervals) {
+      const { event: code, duration_s: seconds } = interval;
       const percent = (seconds / duration) * 100;
       const segment = document.createElement('span');
       segment.className = 'time-breakdown-segment';
       segment.style.width = `${percent}%`;
       segment.style.backgroundColor = eventColors[code] || '#8495aa';
-      segment.title = `${eventNames[code] || `イベント ${code}`}: ${formatDuration(seconds)} (${percent.toFixed(1)}%)`;
+      segment.title = `${eventNames[code] || `イベント ${code}`} · ${formatDuration(interval.start_s)}〜${formatDuration(interval.end_s)} · ${formatDuration(seconds)} (${percent.toFixed(1)}%)`;
       bar.append(segment);
 
       const row = document.createElement('div');
@@ -78,14 +76,20 @@ function renderSummary(record) {
       swatch.style.backgroundColor = eventColors[code] || '#8495aa';
       const name = document.createElement('span');
       name.className = 'time-breakdown-name';
-      name.textContent = eventNames[code] || `イベント ${code}`;
+      name.textContent = `${eventNames[code] || `イベント ${code}`}${interval.stitch ? ` · ${interval.stitch}針目` : ''}`;
+      const range = document.createElement('small');
+      range.className = 'time-breakdown-range';
+      range.textContent = `${formatDuration(interval.start_s)} 〜 ${formatDuration(interval.end_s)}`;
       const time = document.createElement('strong');
       time.className = 'time-breakdown-value';
       time.textContent = formatDuration(seconds);
       const share = document.createElement('span');
       share.className = 'time-breakdown-share';
       share.textContent = `${percent.toFixed(1)}%`;
-      row.append(swatch, name, time, share);
+      const label = document.createElement('span');
+      label.className = 'time-breakdown-name-group';
+      label.append(name, range);
+      row.append(swatch, label, time, share);
       list.append(row);
     }
   }

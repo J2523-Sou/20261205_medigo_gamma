@@ -154,7 +154,13 @@
             </div>
             <button id="refresh-comparison-records" class="button quiet" type="button">記録を更新</button>
           </div>
-          <p class="muted">サーバーに保存済みの動画から2件を選び、並べて再生します。</p>
+          <div class="saved-result-controls">
+            <label for="saved-result-select">保存済みの結果を見返す
+              <select id="saved-result-select"><option value="">記録を読み込み中…</option></select>
+            </label>
+            <button id="open-saved-result" class="button secondary" type="button" disabled>選んだ結果を表示</button>
+          </div>
+          <p class="muted">保存済み動画を2件選ぶと、専用ページで動画とイベント時間を比較できます。</p>
           <div class="comparison-selectors">
             <label for="comparison-left">動画 A
               <select id="comparison-left"><option value="">記録を読み込み中…</option></select>
