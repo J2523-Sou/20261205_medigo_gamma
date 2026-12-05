@@ -19,6 +19,13 @@ jobs:
       - name: Download repository files
         uses: actions/checkout@v4
 
+      - name: Set up Python with pip and venv support
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: requirements.txt
+
       - name: Copy files and install dependencies
         shell: bash
         run: |
@@ -27,6 +34,6 @@ jobs:
           tar --exclude=.git -cf - -C "$GITHUB_WORKSPACE" . | tar -xf - -C "$deploy_dir"
           cd "$deploy_dir"
           npm install --omit=dev --no-audit --no-fund
-          python3 -m venv .venv
+          python -m venv .venv
           .venv/bin/python -m pip install --disable-pip-version-check -r requirements.txt
           echo "Repository files and dependencies installed in $deploy_dir"
