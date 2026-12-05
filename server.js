@@ -227,6 +227,9 @@ app.post('/api/records', requireAuth, upload.single('video'), async (req, res) =
     if (!payload || !payload.video || !Array.isArray(payload.events)) {
       return res.status(400).json({ error: '動画またはフラグの情報がありません。' });
     }
+    if (payload.title !== undefined && (typeof payload.title !== 'string' || payload.title.length > 100)) {
+      return res.status(400).json({ error: '縫合タイトルは100文字以内で入力してください。' });
+    }
     if (payload.events.length === 0 || payload.events.length > 5000) {
       return res.status(400).json({ error: 'フラグがありません、または件数が上限を超えています。' });
     }
@@ -285,6 +288,7 @@ app.post('/api/records', requireAuth, upload.single('video'), async (req, res) =
     const document = {
       schema_version: 2,
       created_at: typeof payload.created_at === 'string' ? payload.created_at : new Date().toISOString(),
+      title: (typeof payload.title === 'string' ? payload.title.trim() : '') || safeSourceName,
       video: {
         file_name: videoFilename,
         size_bytes: fs.statSync(outputVideoPath).size,
@@ -314,6 +318,7 @@ app.post('/api/records', requireAuth, upload.single('video'), async (req, res) =
       record_id: recordId,
       video_filename: `${recordId}/${videoFilename}`,
       json_filename: `${recordId}/${jsonFilename}`,
+      title: document.title,
       event_count: normalizedEvents.length,
       tag_count: tagEvents.length,
       duration_s: document.trim.duration_s,
@@ -351,6 +356,7 @@ app.get('/api/records', requireAuth, (_req, res) => {
       const { document } = saved;
       return {
         id: entry.name,
+        title: document.title || document.source_video?.file_name || document.video?.file_name || 'video.mp4',
         created_at: document.created_at,
         source_name: document.source_video?.file_name || document.video?.file_name || 'video.mp4',
         duration_s: document.video?.duration_s ?? null,
@@ -370,8 +376,11 @@ app.get('/api/records/compare', requireAuth, (req, res) => {
   res.json({ records: records.map((record, index) => ({
     id: ids[index],
     created_at: record.document.created_at,
+    title: record.document.title || record.document.source_video?.file_name || record.document.video?.file_name || 'video.mp4',
     source_name: record.document.source_video?.file_name || record.document.video?.file_name || 'video.mp4',
     duration_s: record.document.video?.duration_s ?? null,
+    events: Array.isArray(record.document.events) ? record.document.events : [],
+    event_definitions: record.document.event_definitions || {},
   })) });
 });
 
@@ -381,6 +390,7 @@ app.get('/api/records/:recordId', requireAuth, (req, res) => {
   const { document } = saved;
   res.json({
     id: req.params.recordId,
+    title: document.title || document.source_video?.file_name || document.video?.file_name || 'video.mp4',
     created_at: document.created_at,
     source_name: document.source_video?.file_name || document.video?.file_name || 'video.mp4',
     duration_s: document.trim?.duration_s ?? document.video?.duration_s ?? 0,
