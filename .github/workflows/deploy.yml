@@ -19,10 +19,10 @@ jobs:
       - name: Download repository files
         uses: actions/checkout@v4
 
-      - name: Copy files to the server
+      - name: Copy files to the server workspace
         shell: bash
         run: |
-          deploy_dir="$HOME/medigo-video-app"
+          deploy_dir="$HOME/workspace"
           mkdir -p "$deploy_dir"
           tar --exclude=.git -cf - -C "$GITHUB_WORKSPACE" . | tar -xf - -C "$deploy_dir"
           echo "Repository files copied to $deploy_dir"
