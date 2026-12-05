@@ -22,7 +22,7 @@ jobs:
       - name: Copy files to the server workspace
         shell: bash
         run: |
-          deploy_dir="/workspace"
+          deploy_dir="/workspace/app"
           mkdir -p "$deploy_dir"
           tar --exclude=.git -cf - -C "$GITHUB_WORKSPACE" . | tar -xf - -C "$deploy_dir"
           echo "Repository files copied to $deploy_dir"
