@@ -210,6 +210,25 @@ function trimVideo(inputPath, outputPath, startSeconds, durationSeconds) {
   });
 }
 
+function analyzeDeformation(videoPath, outputDir, settings) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.env.PYTHON || 'python3', [
+      path.join(__dirname, 'analyze_deformation.py'), videoPath, outputDir, JSON.stringify(settings),
+    ], { stdio: ['ignore', 'pipe', 'pipe'] });
+    let stdout = '';
+    let stderr = '';
+    child.stdout.setEncoding('utf8');
+    child.stderr.setEncoding('utf8');
+    child.stdout.on('data', (chunk) => { if (stdout.length < 20_000_000) stdout += chunk; });
+    child.stderr.on('data', (chunk) => { if (stderr.length < 8000) stderr += chunk; });
+    child.once('error', reject);
+    child.once('close', (code) => {
+      if (code !== 0) return reject(new Error(stderr.trim() || `Analysis exited with code ${code}.`));
+      try { resolve(JSON.parse(stdout)); } catch { reject(new Error('Analysis returned invalid JSON.')); }
+    });
+  });
+}
+
 app.post('/api/records', requireAuth, upload.single('video'), async (req, res) => {
   const sourcePath = req.file?.path;
   let recordDirectory;
@@ -237,6 +256,16 @@ app.post('/api/records', requireAuth, upload.single('video'), async (req, res) =
     if (!Number.isFinite(fps) || fps < 1 || fps > 240) {
       return res.status(400).json({ error: 'fps は 1〜240 の範囲で指定してください。' });
     }
+    const roi = payload.analysis?.roi;
+    const mmPerPx = Number(payload.analysis?.mm_per_px);
+    const thresholdMm = Number(payload.analysis?.threshold_mm);
+    if (!roi || !['x', 'y', 'w', 'h'].every((key) => Number.isFinite(Number(roi[key]))) ||
+      Number(roi.x) < 0 || Number(roi.y) < 0 || Number(roi.w) <= 0 || Number(roi.h) <= 0 ||
+      Number(roi.x) + Number(roi.w) > 1 || Number(roi.y) + Number(roi.h) > 1 ||
+      !Number.isFinite(mmPerPx) || mmPerPx <= 0 || mmPerPx > 10 ||
+      !Number.isFinite(thresholdMm) || thresholdMm < 0.05 || thresholdMm > 20) {
+      return res.status(400).json({ error: '変形測定範囲または縮尺の設定が正しくありません。' });
+    }
     const validEvents = payload.events.every((entry) =>
       entry && Number.isSafeInteger(entry.stitch) && entry.stitch > 0 &&
       ['1', '2', '3', '4', '5', 'R', 'E'].includes(String(entry.event)) &&
@@ -261,6 +290,13 @@ app.post('/api/records', requireAuth, upload.single('video'), async (req, res) =
     const trimDuration = end - start;
     await trimVideo(sourcePath, outputVideoPath, start, trimDuration);
     fs.chmodSync(outputVideoPath, 0o600);
+
+    const analysis = await analyzeDeformation(sourcePath, recordDirectory, {
+      trim: { start_s: start, end_s: end },
+      roi: { x: Number(roi.x), y: Number(roi.y), w: Number(roi.w), h: Number(roi.h) },
+      mm_per_px: mmPerPx,
+      threshold_mm: thresholdMm,
+    });
 
     const safeSourceName = path.basename(String(payload.video.file_name || req.file.originalname)).slice(0, 255);
     const tagEvents = includedEvents
@@ -301,8 +337,10 @@ app.post('/api/records', requireAuth, upload.single('video'), async (req, res) =
       frame_rate_fps: fps,
       event_definitions: payload.event_definitions && typeof payload.event_definitions === 'object' ? payload.event_definitions : {},
       events: normalizedEvents,
+      deformation_analysis: analysis,
     };
     fs.writeFileSync(path.join(recordDirectory, jsonFilename), `${JSON.stringify(document, null, 2)}\n`, { mode: 0o600, flag: 'wx' });
+    fs.chmodSync(path.join(recordDirectory, jsonFilename), 0o600);
     succeeded = true;
     res.status(201).json({
       ok: true,
@@ -312,6 +350,7 @@ app.post('/api/records', requireAuth, upload.single('video'), async (req, res) =
       event_count: normalizedEvents.length,
       tag_count: tagEvents.length,
       duration_s: document.trim.duration_s,
+      analysis,
     });
   } catch (error) {
     console.error('Record upload failed:', error.message);
@@ -320,6 +359,13 @@ app.post('/api/records', requireAuth, upload.single('video'), async (req, res) =
     if (sourcePath && fs.existsSync(sourcePath)) fs.rmSync(sourcePath, { force: true });
     if (!succeeded && recordDirectory && fs.existsSync(recordDirectory)) fs.rmSync(recordDirectory, { recursive: true, force: true });
   }
+});
+
+app.get('/api/records/:recordId/heatmap', requireAuth, (req, res) => {
+  if (!/^[0-9a-f-]{36}$/i.test(req.params.recordId)) return res.sendStatus(404);
+  const filePath = path.join(uploadDir, 'records', req.params.recordId, 'heatmap_peak.jpg');
+  if (!fs.existsSync(filePath)) return res.sendStatus(404);
+  res.type('image/jpeg').sendFile(filePath);
 });
 
 app.use(express.static(path.join(__dirname, 'public'), {
