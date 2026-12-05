@@ -40,6 +40,12 @@ const deformationSetupMessage = document.querySelector('#deformation-setup-messa
 const calibrationLengthInput = document.querySelector('#calibration-length-mm');
 const deformationThresholdInput = document.querySelector('#deformation-threshold');
 const deformationResults = document.querySelector('#deformation-results');
+const comparisonLeftSelect = document.querySelector('#comparison-left');
+const comparisonRightSelect = document.querySelector('#comparison-right');
+const compareRecordsButton = document.querySelector('#compare-records-button');
+const comparisonMessage = document.querySelector('#comparison-message');
+const comparisonOutput = document.querySelector('#comparison-output');
+let savedComparisonRecords = [];
 
 let cameraStream;
 let recorder;
@@ -98,7 +104,10 @@ async function request(url, options = {}) {
 function showApp(authenticated) {
   loginPanel.hidden = authenticated;
   appPanel.hidden = !authenticated;
-  if (authenticated) document.querySelector('#password').value = '';
+  if (authenticated) {
+    document.querySelector('#password').value = '';
+    loadComparisonRecords();
+  }
 }
 
 async function checkSession() {
@@ -109,6 +118,133 @@ async function checkSession() {
     showApp(false);
   }
 }
+
+function updateCompareButton() {
+  compareRecordsButton.disabled = !comparisonLeftSelect.value || !comparisonRightSelect.value ||
+    comparisonLeftSelect.value === comparisonRightSelect.value;
+}
+
+async function loadComparisonRecords() {
+  if (appPanel.hidden) return;
+  try {
+    const result = await request('/api/records');
+    savedComparisonRecords = result.records || [];
+    for (const select of [comparisonLeftSelect, comparisonRightSelect]) {
+      const previous = select.value;
+      select.replaceChildren();
+      const prompt = document.createElement('option');
+      prompt.value = '';
+      prompt.textContent = savedComparisonRecords.length ? '動画を選択' : '解析済みの動画がありません';
+      select.append(prompt);
+      for (const record of savedComparisonRecords) {
+        const option = document.createElement('option');
+        option.value = record.id;
+        const date = record.created_at ? new Date(record.created_at).toLocaleString() : '日時不明';
+        option.textContent = `${record.source_name} · ${date}`;
+        select.append(option);
+      }
+      if (savedComparisonRecords.some((record) => record.id === previous)) select.value = previous;
+    }
+    setMessage(comparisonMessage, savedComparisonRecords.length < 2
+      ? '比較には解析済みの動画が2件必要です。先に動画を2件アップロードしてください。'
+      : `${savedComparisonRecords.length} 件の解析済み動画を読み込みました。`);
+    updateCompareButton();
+  } catch (error) {
+    setMessage(comparisonMessage, error.message, 'error');
+  }
+}
+
+function formatMetric(value, unit, digits = 2) {
+  return Number.isFinite(value) ? `${value.toFixed(digits)} ${unit}` : '-';
+}
+
+async function compareSavedVideos() {
+  if (compareRecordsButton.disabled) return;
+  compareRecordsButton.disabled = true;
+  setMessage(comparisonMessage, '比較データを読み込んでいます…');
+  try {
+    const query = new URLSearchParams({ left: comparisonLeftSelect.value, right: comparisonRightSelect.value });
+    const result = await request(`/api/records/compare?${query}`);
+    const [left, right] = result.records;
+    const leftLabel = `${left.source_name} · ${left.created_at ? new Date(left.created_at).toLocaleString() : ''}`;
+    const rightLabel = `${right.source_name} · ${right.created_at ? new Date(right.created_at).toLocaleString() : ''}`;
+    document.querySelector('#comparison-left-title').textContent = leftLabel;
+    document.querySelector('#comparison-right-title').textContent = rightLabel;
+    document.querySelector('#comparison-left-heading').textContent = left.source_name;
+    document.querySelector('#comparison-right-heading').textContent = right.source_name;
+    document.querySelector('#comparison-left-video').src = `/api/records/${left.id}/video`;
+    document.querySelector('#comparison-right-video').src = `/api/records/${right.id}/video`;
+    document.querySelector('#comparison-left-heatmap').src = `/api/records/${left.id}/heatmap`;
+    document.querySelector('#comparison-right-heatmap').src = `/api/records/${right.id}/heatmap`;
+    const metricSpecs = [
+      ['ピーク変位 (P99)', 'peak_p99_displacement_mm', 'mm', 2],
+      ['しきい値超過面積', 'peak_area_over_threshold_mm2', 'mm²', 1],
+      ['累積平均変位', 'cumulative_mean_displacement_mm_s', 'mm·s', 2],
+      ['終了後の残留変位', 'end_residual_p99_displacement_mm', 'mm', 2],
+    ];
+    const body = document.querySelector('#comparison-metrics-body');
+    body.replaceChildren();
+    for (const [label, key, unit, digits] of metricSpecs) {
+      const a = Number(left.metrics[key]);
+      const b = Number(right.metrics[key]);
+      const row = document.createElement('tr');
+      for (const value of [label, formatMetric(a, unit, digits), formatMetric(b, unit, digits), formatMetric(b - a, unit, digits)]) {
+        const cell = document.createElement('td');
+        cell.textContent = value;
+        row.append(cell);
+      }
+      body.append(row);
+    }
+    drawComparisonChart(left.timeseries, right.timeseries);
+    comparisonOutput.hidden = false;
+    setMessage(comparisonMessage, '比較を表示しました。差分は動画Bから動画Aを引いた値です。', 'success');
+  } catch (error) {
+    setMessage(comparisonMessage, error.message, 'error');
+  } finally {
+    updateCompareButton();
+  }
+}
+
+function drawComparisonChart(leftRows, rightRows) {
+  const canvas = document.querySelector('#comparison-chart');
+  const rect = canvas.getBoundingClientRect();
+  const ratio = window.devicePixelRatio || 1;
+  canvas.width = Math.max(1, Math.round(rect.width * ratio));
+  canvas.height = Math.max(1, Math.round(rect.height * ratio));
+  const context = canvas.getContext('2d');
+  context.scale(ratio, ratio);
+  const width = rect.width;
+  const height = rect.height;
+  const pad = { left: 48, right: 14, top: 16, bottom: 32 };
+  const rows = [leftRows, rightRows];
+  const maxTime = Math.max(1, ...rows.flatMap((series) => series.map((row) => row.time_from_stitch_start_s)));
+  const maxValue = Math.max(0.1, ...rows.flatMap((series) => series.map((row) => row.p99_displacement_mm)));
+  context.clearRect(0, 0, width, height);
+  context.strokeStyle = '#dfe6ed';
+  context.beginPath();
+  context.moveTo(pad.left, pad.top); context.lineTo(pad.left, height - pad.bottom); context.lineTo(width - pad.right, height - pad.bottom); context.stroke();
+  context.fillStyle = '#607080'; context.font = '11px sans-serif';
+  context.fillText(`${maxValue.toFixed(1)} mm`, 4, pad.top + 5);
+  context.fillText('0', 18, height - pad.bottom + 4);
+  context.fillText(`${maxTime.toFixed(0)} s`, width - 48, height - 8);
+  const colors = ['#2878c8', '#db7b27'];
+  rows.forEach((series, seriesIndex) => {
+    context.strokeStyle = colors[seriesIndex]; context.lineWidth = 2; context.beginPath();
+    series.forEach((row, index) => {
+      const x = pad.left + (width - pad.left - pad.right) * row.time_from_stitch_start_s / maxTime;
+      const y = height - pad.bottom - (height - pad.top - pad.bottom) * row.p99_displacement_mm / maxValue;
+      if (index === 0) context.moveTo(x, y); else context.lineTo(x, y);
+    });
+    context.stroke();
+  });
+  context.fillStyle = colors[0]; context.fillRect(width - 136, 8, 10, 10); context.fillStyle = '#38495a'; context.fillText('動画 A', width - 122, 17);
+  context.fillStyle = colors[1]; context.fillRect(width - 76, 8, 10, 10); context.fillStyle = '#38495a'; context.fillText('動画 B', width - 62, 17);
+}
+
+document.querySelector('#refresh-comparison-records').addEventListener('click', loadComparisonRecords);
+comparisonLeftSelect.addEventListener('change', updateCompareButton);
+comparisonRightSelect.addEventListener('change', updateCompareButton);
+compareRecordsButton.addEventListener('click', compareSavedVideos);
 
 loginForm.addEventListener('submit', async (event) => {
   event.preventDefault();
@@ -626,6 +762,7 @@ function uploadTrimmedRecord() {
         document.querySelector('#heatmap-caption').textContent = `ピーク変位の時刻: ${metrics.peak_source_time_s.toFixed(2)} 秒（元動画）`;
         drawDeformationChart(result.analysis.timeseries || []);
         deformationResults.hidden = false;
+        loadComparisonRecords();
       }
     } else {
       statusTitle.textContent = '送信できませんでした';

@@ -181,6 +181,48 @@
             <p class="muted small-note">変位は上面映像の2D画像面上で計算した指標です。高さ方向の変形や組織損傷そのものを直接測る値ではありません。</p>
           </section>
         </section>
+
+        <section class="card comparison-card" aria-labelledby="comparison-title">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">COMPARE RECORDINGS</p>
+              <h2 id="comparison-title">2つの動画を比較</h2>
+            </div>
+            <button id="refresh-comparison-records" class="button quiet" type="button">記録を更新</button>
+          </div>
+          <p class="muted">サーバーに保存済みの解析記録から2件を選び、動画・変位指標・時系列・ヒートマップを見比べます。</p>
+          <div class="comparison-selectors">
+            <label for="comparison-left">動画 A
+              <select id="comparison-left"><option value="">記録を読み込み中…</option></select>
+            </label>
+            <label for="comparison-right">動画 B
+              <select id="comparison-right"><option value="">記録を読み込み中…</option></select>
+            </label>
+          </div>
+          <div class="button-row">
+            <button id="compare-records-button" class="button primary" type="button" disabled>選択した動画を比較</button>
+          </div>
+          <p id="comparison-message" class="message" role="status"></p>
+          <div id="comparison-output" class="comparison-output" hidden>
+            <div class="comparison-videos">
+              <figure><figcaption id="comparison-left-title" class="comparison-title"></figcaption><video id="comparison-left-video" controls playsinline preload="metadata"></video></figure>
+              <figure><figcaption id="comparison-right-title" class="comparison-title"></figcaption><video id="comparison-right-video" controls playsinline preload="metadata"></video></figure>
+            </div>
+            <div class="comparison-metrics-wrap">
+              <table class="comparison-metrics">
+                <thead><tr><th>指標</th><th id="comparison-left-heading">動画 A</th><th id="comparison-right-heading">動画 B</th><th>差 (B − A)</th></tr></thead>
+                <tbody id="comparison-metrics-body"></tbody>
+              </table>
+            </div>
+            <div class="comparison-heatmaps">
+              <figure><figcaption>動画 A のピーク変位</figcaption><img id="comparison-left-heatmap" alt="動画Aの変形ヒートマップ"></figure>
+              <figure><figcaption>動画 B のピーク変位</figcaption><img id="comparison-right-heatmap" alt="動画Bの変形ヒートマップ"></figure>
+            </div>
+            <h3 class="comparison-chart-title">変位時系列（縫合開始からの経過秒）</h3>
+            <canvas id="comparison-chart" class="deformation-chart comparison-chart" aria-label="2動画の変位時系列比較"></canvas>
+            <p class="muted small-note">同じカメラ位置・照明・縮尺・組織範囲で撮影した記録を比較してください。表示値は技能の確定スコアではなく、2D変位の比較指標です。</p>
+          </div>
+        </section>
       </section>
 
       <footer>動画はアクセス制限されたサーバー領域に保存されます。</footer>

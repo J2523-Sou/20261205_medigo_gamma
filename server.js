@@ -370,6 +370,64 @@ app.get('/api/records/:recordId/heatmap', requireAuth, (req, res) => {
   res.type('image/jpeg').sendFile(filePath);
 });
 
+function readSavedRecord(recordId) {
+  if (!/^[0-9a-f-]{36}$/i.test(recordId)) return null;
+  const directory = path.join(uploadDir, 'records', recordId);
+  const jsonPath = path.join(directory, 'flags.json');
+  if (!fs.existsSync(jsonPath) || !fs.existsSync(path.join(directory, 'video.mp4'))) return null;
+  try {
+    const document = JSON.parse(fs.readFileSync(jsonPath, 'utf8'));
+    if (!document.deformation_analysis?.metrics || !Array.isArray(document.deformation_analysis.timeseries)) return null;
+    return { directory, document };
+  } catch {
+    return null;
+  }
+}
+
+app.get('/api/records', requireAuth, (_req, res) => {
+  const recordsRoot = path.join(uploadDir, 'records');
+  if (!fs.existsSync(recordsRoot)) return res.json({ records: [] });
+  const records = fs.readdirSync(recordsRoot, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => {
+      const saved = readSavedRecord(entry.name);
+      if (!saved) return null;
+      const { document } = saved;
+      return {
+        id: entry.name,
+        created_at: document.created_at,
+        source_name: document.source_video?.file_name || document.video?.file_name || 'video.mp4',
+        duration_s: document.video?.duration_s ?? null,
+        metrics: document.deformation_analysis.metrics,
+      };
+    })
+    .filter(Boolean)
+    .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))
+    .slice(0, 100);
+  res.json({ records });
+});
+
+app.get('/api/records/compare', requireAuth, (req, res) => {
+  const ids = [String(req.query.left || ''), String(req.query.right || '')];
+  if (ids[0] === ids[1]) return res.status(400).json({ error: '異なる2件の記録を選んでください。' });
+  const records = ids.map((id) => readSavedRecord(id));
+  if (records.some((record) => !record)) return res.status(404).json({ error: '比較する動画記録が見つかりません。' });
+  res.json({ records: records.map((record, index) => ({
+    id: ids[index],
+    created_at: record.document.created_at,
+    source_name: record.document.source_video?.file_name || record.document.video?.file_name || 'video.mp4',
+    duration_s: record.document.video?.duration_s ?? null,
+    metrics: record.document.deformation_analysis.metrics,
+    timeseries: record.document.deformation_analysis.timeseries,
+  })) });
+});
+
+app.get('/api/records/:recordId/video', requireAuth, (req, res) => {
+  const saved = readSavedRecord(req.params.recordId);
+  if (!saved) return res.sendStatus(404);
+  res.type('video/mp4').sendFile(path.join(saved.directory, 'video.mp4'));
+});
+
 app.use(express.static(path.join(__dirname, 'public'), {
   etag: true,
   maxAge: '1h',
