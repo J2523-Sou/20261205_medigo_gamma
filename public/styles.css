@@ -59,6 +59,8 @@ h2 { margin-bottom: 8px; font-size: 18px; letter-spacing: -.02em; }
 .time-breakdown-row:last-child { border-bottom: 0; }
 .time-breakdown-swatch { width: 10px; height: 10px; border-radius: 4px; }
 .time-breakdown-name { color: #354b63; font-size: 13px; }
+.time-breakdown-name-group { display: grid; gap: 3px; min-width: 0; }
+.time-breakdown-range { color: var(--muted); font-size: 10px; font-variant-numeric: tabular-nums; }
 .time-breakdown-value { color: var(--ink); font-size: 13px; font-variant-numeric: tabular-nums; }
 .time-breakdown-share { color: #536a84; font-size: 13px; font-weight: 750; text-align: right; font-variant-numeric: tabular-nums; }
 .result-record-name { margin: 12px 0 0; overflow-wrap: anywhere; font-size: 11px; }
@@ -71,6 +73,16 @@ h2 { margin-bottom: 8px; font-size: 18px; letter-spacing: -.02em; }
 .title-field input:focus { border-color: var(--blue); outline: 3px solid #2167e81a; }
 .comparison-page-shell { max-width: 1100px; }
 .comparison-intro { margin: -6px 4px 14px; }
+.compare-timeline-card { margin-bottom: 16px; }
+.compare-timeline-card h2 { margin-bottom: 7px; }
+.compare-timeline { display: grid; gap: 16px; margin-top: 18px; }
+.compare-timeline-row { display: grid; gap: 8px; }
+.compare-timeline-label { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; color: #354b63; font-size: 12px; }
+.compare-timeline-label strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.compare-timeline-label span { flex: 0 0 auto; color: var(--muted); font-variant-numeric: tabular-nums; }
+.interval-timeline-bar { min-height: 30px; border: 1px solid #e3eaf3; border-radius: 9px; }
+.interval-segment { min-width: 0; border-right: 1px solid #ffffffb8; cursor: help; }
+.interval-segment:focus { outline: 2px solid #172638; outline-offset: 2px; z-index: 1; }
 .compare-records { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 14px; }
 .compare-record-card { min-width: 0; border-color: #dbe7fb; }
 .compare-record-title { overflow-wrap: anywhere; }
@@ -78,6 +90,9 @@ h2 { margin-bottom: 8px; font-size: 18px; letter-spacing: -.02em; }
 .compare-record-card .result-meta { margin: 12px 0 14px; }
 .compare-record-card .result-meta strong { font-size: 16px; }
 .compare-video { margin-top: 16px; }
+.saved-result-controls { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 10px; margin: 8px 0 18px; }
+.saved-result-controls label { display: grid; gap: 6px; color: #354b63; font-size: 12px; font-weight: 700; }
+.saved-result-controls select { width: 100%; min-height: 46px; padding: 0 10px; border: 1px solid var(--line); border-radius: 10px; background: #fff; color: var(--ink); }
 .recorded-preview { display: block; width: 100%; max-height: 48vh; margin-bottom: 14px; border-radius: 14px; background: #101927; }
 .file-card { padding-top: 22px; }
 .file-card h2 { margin-bottom: 7px; }
@@ -153,6 +168,7 @@ footer { padding: 4px 8px; text-align: center; font-size: 11px; }
   .trim-marker-row { grid-template-columns: auto 1fr; }
   .comparison-selectors, .comparison-videos { grid-template-columns: 1fr; }
   .compare-records { grid-template-columns: 1fr; }
+  .saved-result-controls { grid-template-columns: 1fr; }
   .time-breakdown-row { grid-template-columns: 12px minmax(0, 1fr) auto 50px; gap: 7px; }
   .time-breakdown-name, .time-breakdown-value, .time-breakdown-share { font-size: 12px; }
 }

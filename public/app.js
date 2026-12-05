@@ -36,6 +36,8 @@ const trimDurationLabel = document.querySelector('#trim-duration');
 const comparisonLeftSelect = document.querySelector('#comparison-left');
 const comparisonRightSelect = document.querySelector('#comparison-right');
 const compareRecordsButton = document.querySelector('#compare-records-button');
+const savedResultSelect = document.querySelector('#saved-result-select');
+const openSavedResultButton = document.querySelector('#open-saved-result');
 const comparisonMessage = document.querySelector('#comparison-message');
 let savedComparisonRecords = [];
 
@@ -111,12 +113,16 @@ function updateCompareButton() {
     comparisonLeftSelect.value === comparisonRightSelect.value;
 }
 
+function updateSavedResultButton() {
+  openSavedResultButton.disabled = !savedResultSelect.value;
+}
+
 async function loadComparisonRecords() {
   if (appPanel.hidden) return;
   try {
     const result = await request('/api/records');
     savedComparisonRecords = result.records || [];
-    for (const select of [comparisonLeftSelect, comparisonRightSelect]) {
+    for (const select of [savedResultSelect, comparisonLeftSelect, comparisonRightSelect]) {
       const previous = select.value;
       select.replaceChildren();
       const prompt = document.createElement('option');
@@ -132,6 +138,7 @@ async function loadComparisonRecords() {
       }
       if (savedComparisonRecords.some((record) => record.id === previous)) select.value = previous;
     }
+    updateSavedResultButton();
     setMessage(comparisonMessage, savedComparisonRecords.length < 2
       ? '比較には保存済み動画が2件必要です。先に動画を2件アップロードしてください。'
       : `${savedComparisonRecords.length} 件の保存済み動画を読み込みました。`);
@@ -148,6 +155,10 @@ function compareSavedVideos() {
 }
 
 document.querySelector('#refresh-comparison-records').addEventListener('click', loadComparisonRecords);
+savedResultSelect.addEventListener('change', updateSavedResultButton);
+openSavedResultButton.addEventListener('click', () => {
+  if (savedResultSelect.value) window.location.assign(`/result.html?id=${encodeURIComponent(savedResultSelect.value)}`);
+});
 comparisonLeftSelect.addEventListener('change', updateCompareButton);
 comparisonRightSelect.addEventListener('change', updateCompareButton);
 compareRecordsButton.addEventListener('click', compareSavedVideos);
