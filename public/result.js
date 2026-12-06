@@ -65,7 +65,7 @@ function renderSummary(record) {
   const { duration, events } = getResultEvents(record);
   document.querySelector('#result-total-time').textContent = formatDuration(duration);
   document.querySelector('#result-event-count').textContent = `${events.length} 件`;
-  document.querySelector('#result-record-name').textContent = `${record.title || '縫合記録'} · 元動画: ${record.source_name || '動画'} · ${record.created_at ? new Date(record.created_at).toLocaleString() : '日時不明'}`;
+  document.querySelector('#result-record-name').textContent = `${record.title || '動画記録'} · 元動画: ${record.source_name || '動画'} · ${record.created_at ? new Date(record.created_at).toLocaleString() : '日時不明'}`;
 
   const list = document.querySelector('#stitch-results');
   list.replaceChildren();
@@ -79,11 +79,11 @@ function renderSummary(record) {
   const chart = document.createElement('div');
   chart.className = 'stitch-band-chart';
   chart.setAttribute('role', 'group');
-  chart.setAttribute('aria-label', '針番号ごとのイベント帯グラフ。横軸は動画の経過時間');
+  chart.setAttribute('aria-label', '区間ごとのイベント帯グラフ。横軸は動画の経過時間');
   const axis = document.createElement('div');
   axis.className = 'stitch-band-chart-axis';
   const axisLabel = document.createElement('span');
-  axisLabel.textContent = '針番号';
+  axisLabel.textContent = '区間番号';
   const axisTimes = document.createElement('span');
   for (const tick of ['0%', '25%', '50%', '75%', '100%']) {
     const tickLabel = document.createElement('span');
@@ -106,7 +106,7 @@ function renderSummary(record) {
     const label = document.createElement('div');
     label.className = 'stitch-band-label';
     const number = document.createElement('strong');
-    number.textContent = stitch ? `${stitch}針目` : '針番号なし';
+    number.textContent = stitch ? `区間 ${stitch}` : '区間番号なし';
     const count = document.createElement('small');
     count.textContent = `${stitchEvents.length}件`;
     label.append(number, count);
@@ -124,7 +124,7 @@ function renderSummary(record) {
       segment.style.width = `${end - start}%`;
       segment.style.backgroundColor = eventColors[event.event] || '#8495aa';
       const eventShare = Math.max(0, event.end_s - event.time_s) / stitchSpan * 100;
-      segment.dataset.tooltip = `${number.textContent} · ${eventNames[event.event] || `イベント ${event.event}`} · 動画 ${formatDuration(event.time_s)}〜${formatDuration(event.end_s)} · 針内 ${eventShare.toFixed(1)}%`;
+      segment.dataset.tooltip = `${number.textContent} · ${eventNames[event.event] || `イベント ${event.event}`} · 動画 ${formatDuration(event.time_s)}〜${formatDuration(event.end_s)} · 区間内 ${eventShare.toFixed(1)}%`;
       segment.title = segment.dataset.tooltip;
       segment.setAttribute('aria-label', segment.dataset.tooltip);
       segment.setAttribute('aria-describedby', 'stitch-band-tooltip');
@@ -190,7 +190,7 @@ async function loadResultPicker() {
     link.className = 'result-picker-link';
     link.href = `/result.html?id=${encodeURIComponent(record.id)}`;
     const title = document.createElement('strong');
-    title.textContent = record.title || record.source_name || '縫合記録';
+    title.textContent = record.title || record.source_name || '動画記録';
     const date = document.createElement('small');
     date.textContent = record.created_at ? new Date(record.created_at).toLocaleString() : '日時不明';
     link.append(title, date);

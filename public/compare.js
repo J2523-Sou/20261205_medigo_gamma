@@ -84,7 +84,7 @@ function makeIntervalList(intervals, duration, names = eventNames) {
     swatch.style.backgroundColor = eventColors[interval.event] || '#8495aa';
     const name = document.createElement('span');
     name.className = 'time-breakdown-name';
-    name.textContent = `${names[interval.event] || `イベント ${interval.event}`}${interval.stitch ? ` · ${interval.stitch}針目` : ''}`;
+    name.textContent = `${names[interval.event] || `イベント ${interval.event}`}${interval.stitch ? ` · 区間 ${interval.stitch}` : ''}`;
     const range = document.createElement('small');
     range.className = 'time-breakdown-range';
     range.textContent = `${formatDuration(interval.start_s)} 〜 ${formatDuration(interval.end_s)}`;
@@ -112,7 +112,7 @@ function makeTimelineRow(record, index) {
   const label = document.createElement('div');
   label.className = 'compare-timeline-label';
   const title = document.createElement('strong');
-  title.textContent = `${index === 0 ? 'A' : 'B'} · ${record.title || record.source_name || '縫合記録'}`;
+  title.textContent = `${index === 0 ? 'A' : 'B'} · ${record.title || record.source_name || '動画記録'}`;
   const time = document.createElement('span');
   time.textContent = formatDuration(duration);
   label.append(title, time);
@@ -131,13 +131,13 @@ function makeRecordCard(record, index) {
   eyebrow.textContent = index === 0 ? 'VIDEO A' : 'VIDEO B';
   const title = document.createElement('h2');
   title.className = 'compare-record-title';
-  title.textContent = record.title || record.source_name || '縫合記録';
+  title.textContent = record.title || record.source_name || '動画記録';
   const source = document.createElement('p');
   source.className = 'muted compare-source';
   source.textContent = `${record.source_name || '動画'} · ${record.created_at ? new Date(record.created_at).toLocaleString() : '日時不明'}`;
   const meta = document.createElement('div');
   meta.className = 'result-meta';
-  appendMeta(meta, '縫合時間', formatDuration(duration));
+  appendMeta(meta, '記録時間', formatDuration(duration));
   appendMeta(meta, '記録イベント', `${events.length} 件`);
   const video = document.createElement('video');
   video.className = 'result-video compare-video';

@@ -156,6 +156,10 @@ function saveEventSettings(settings) {
   }
 }
 
+function getEventSettingsRevision(settings = eventSettings) {
+  return crypto.createHash('sha256').update(JSON.stringify(settings)).digest('hex');
+}
+
 function derivePasswordHash(password, salt) {
   return new Promise((resolve, reject) => {
     crypto.scrypt(password, salt, 64, (error, key) => error ? reject(error) : resolve(key));
@@ -201,7 +205,7 @@ app.get('/api/admin/users', requireAuth, requireAdmin, (_req, res) => {
 });
 
 app.get('/api/event-settings', requireAuth, (_req, res) => {
-  res.json(eventSettings);
+  res.json({ ...eventSettings, revision: getEventSettingsRevision() });
 });
 
 app.put('/api/admin/event-settings', requireAuth, requireAdmin, (req, res) => {
@@ -220,13 +224,13 @@ app.put('/api/admin/event-settings', requireAuth, requireAdmin, (req, res) => {
   const stitchStartName = typeof input.stitch_start_name === 'string' ? input.stitch_start_name.trim() : '';
   const stitchEndName = typeof input.stitch_end_name === 'string' ? input.stitch_end_name.trim() : '';
   if (!stitchStartName || stitchStartName.length > 40 || !stitchEndName || stitchEndName.length > 40) {
-    return res.status(400).json({ error: '縫合開始・終了の名前は1〜40文字で入力してください。' });
+    return res.status(400).json({ error: '区間開始・終了の名前は1〜40文字で入力してください。' });
   }
   const nextSettings = { events, stitch_start_name: stitchStartName, stitch_end_name: stitchEndName };
   try {
     saveEventSettings(nextSettings);
     eventSettings = nextSettings;
-    res.json({ ok: true, ...nextSettings });
+    res.json({ ok: true, ...nextSettings, revision: getEventSettingsRevision(nextSettings) });
   } catch (error) {
     console.error('Event settings save failed:', error.message);
     res.status(500).json({ error: 'イベント設定を保存できませんでした。' });
@@ -300,7 +304,7 @@ app.get('/api/admin/training-reviews', requireAuth, requireAdmin, (req, res) => 
       const owner = users.find((user) => user.id === document.user_id);
       return {
         id: entry.name,
-        title: document.title || '縫合記録',
+        title: document.title || '動画記録',
         owner_label: owner?.display_name || 'ユーザー',
         duration_s: Number(document.video?.duration_s) || 0,
         events: (Array.isArray(document.events) ? document.events : [])
@@ -537,7 +541,7 @@ function createEventSubtitle(events, durationSeconds, eventNames = {}) {
     const end = Math.max(group.start, Math.min(durationSeconds, nextGroup?.start ?? durationSeconds, group.start + 2));
     if (end <= group.start) return '';
     const captions = group.events.map((event) =>
-      `${event.stitch}針目  ${eventNames[String(event.event)] || embeddedEventNames[String(event.event)] || `イベント ${event.event}`}  ${formatAssTime(group.start)}`);
+      `区間 ${event.stitch}  ${eventNames[String(event.event)] || embeddedEventNames[String(event.event)] || `イベント ${event.event}`}  ${formatAssTime(group.start)}`);
     return `Dialogue: 0,${formatAssTime(group.start)},${formatAssTime(end)},Event,,0,0,0,,${captions.map(escapeAssText).join('\\N')}`;
   }).filter(Boolean);
   const ass = [
@@ -606,8 +610,13 @@ app.post('/api/records', requireAuth, upload.single('video'), async (req, res) =
     if (!payload || !payload.video || !Array.isArray(payload.events)) {
       return res.status(400).json({ error: '動画またはフラグの情報がありません。' });
     }
+    const recordEventSettings = structuredClone(eventSettings);
+    const recordEventSettingsRevision = getEventSettingsRevision(recordEventSettings);
+    if (payload.event_settings_revision !== recordEventSettingsRevision) {
+      return res.status(409).json({ error: 'イベント設定が更新されました。画面を再読み込みし、設定を確認してから記録してください。' });
+    }
     if (payload.title !== undefined && (typeof payload.title !== 'string' || payload.title.length > 100)) {
-      return res.status(400).json({ error: '縫合タイトルは100文字以内で入力してください。' });
+      return res.status(400).json({ error: '記録タイトルは100文字以内で入力してください。' });
     }
     if (payload.events.length === 0 || payload.events.length > 5000) {
       return res.status(400).json({ error: 'フラグがありません、または件数が上限を超えています。' });
@@ -617,7 +626,7 @@ app.post('/api/records', requireAuth, upload.single('video'), async (req, res) =
     const sourceDuration = payload.video.duration_s;
     if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end <= start ||
       (Number.isFinite(sourceDuration) && end > sourceDuration + 0.02)) {
-      return res.status(400).json({ error: '縫合開始・終了の時刻が正しくありません。' });
+      return res.status(400).json({ error: '区間開始・終了の時刻が正しくありません。' });
     }
     const fps = Number(payload.frame_rate_fps);
     if (!Number.isFinite(fps) || fps < 1 || fps > 240) {
@@ -625,7 +634,7 @@ app.post('/api/records', requireAuth, upload.single('video'), async (req, res) =
     }
     const validEvents = payload.events.every((entry) =>
       entry && Number.isSafeInteger(entry.stitch) && entry.stitch > 0 &&
-      eventSettings.events.some((event) => event.code === String(entry.event)) &&
+      recordEventSettings.events.some((event) => event.code === String(entry.event)) &&
       Number.isFinite(entry.time_s) && entry.time_s >= 0 &&
       (!Number.isFinite(sourceDuration) || entry.time_s <= sourceDuration + 0.02)
     );
@@ -633,7 +642,7 @@ app.post('/api/records', requireAuth, upload.single('video'), async (req, res) =
 
     const includedEvents = payload.events.filter((entry) => entry.time_s >= start && entry.time_s <= end);
     if (includedEvents.length === 0) {
-      return res.status(400).json({ error: '縫合区間内にフラグがありません。区間またはフラグを確認してください。' });
+      return res.status(400).json({ error: '指定した記録範囲内にイベントがありません。範囲とイベントを確認してください。' });
     }
 
     const recordId = crypto.randomUUID();
@@ -657,8 +666,8 @@ app.post('/api/records', requireAuth, upload.single('video'), async (req, res) =
         source_time_s: Number(entry.time_s.toFixed(3)),
       }));
     const subtitlePath = path.join(recordDirectory, 'events.ass');
-    const eventNamesAtUpload = Object.fromEntries(eventSettings.events.map((event) => [event.code, event.name]));
-    const eventDetailsAtUpload = Object.fromEntries(eventSettings.events.map((event) => [event.code, event.detail]));
+    const eventNamesAtUpload = Object.fromEntries(recordEventSettings.events.map((event) => [event.code, event.name]));
+    const eventDetailsAtUpload = Object.fromEntries(recordEventSettings.events.map((event) => [event.code, event.detail]));
     fs.writeFileSync(subtitlePath, createEventSubtitle(tagEvents, trimDuration, eventNamesAtUpload), { encoding: 'utf8', mode: 0o600, flag: 'wx' });
     try {
       await trimVideo(sourcePath, outputVideoPath, start, trimDuration, subtitlePath);
@@ -710,7 +719,7 @@ app.post('/api/records', requireAuth, upload.single('video'), async (req, res) =
       frame_rate_fps: fps,
       event_definitions: eventDetailsAtUpload,
       event_name_definitions: eventNamesAtUpload,
-      boundary_definitions: { STITCH_START: eventSettings.stitch_start_name, STITCH_END: eventSettings.stitch_end_name },
+      boundary_definitions: { STITCH_START: recordEventSettings.stitch_start_name, STITCH_END: recordEventSettings.stitch_end_name },
       events: normalizedEvents,
     };
     fs.writeFileSync(path.join(recordDirectory, jsonFilename), `${JSON.stringify(document, null, 2)}\n`, { mode: 0o600, flag: 'wx' });
