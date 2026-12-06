@@ -16,6 +16,10 @@
           <p class="eyebrow">MEDIGO</p>
           <h1>動画を撮影・送信</h1>
         </div>
+        <div id="session-controls" class="session-controls" hidden>
+          <span id="account-label" class="muted account-label"></span>
+          <button id="logout-button" class="button quiet" type="button">ログアウト</button>
+        </div>
       </header>
 
       <section id="login-panel" class="card login-card" aria-labelledby="login-title" hidden>
@@ -32,14 +36,12 @@
       </section>
 
       <section id="app-panel" hidden>
-        <section class="card camera-card" aria-labelledby="camera-title">
-          <div class="section-heading">
+        <details class="card camera-card">
+          <summary class="camera-summary"><span><span class="eyebrow">CAMERA</span><strong id="camera-title">カメラで撮影</strong></span></summary>
+          <div class="section-heading camera-heading">
             <div>
-              <p class="eyebrow">CAMERA</p>
-              <h2 id="camera-title">カメラで撮影</h2>
-              <p id="account-label" class="muted account-label"></p>
+              <p class="muted">その場で撮影する場合に開いてください。</p>
             </div>
-            <button id="logout-button" class="button quiet" type="button">ログアウト</button>
           </div>
           <div class="preview-wrap">
             <video id="preview" autoplay muted playsinline></video>
@@ -55,20 +57,26 @@
             <button id="start-recording" class="button primary" type="button" disabled>撮影開始</button>
             <button id="stop-recording" class="button danger" type="button" disabled>撮影終了</button>
           </div>
-        </section>
+        </details>
 
         <section id="admin-panel" class="card" hidden aria-labelledby="admin-title">
           <p class="eyebrow">ADMIN</p>
           <h2 id="admin-title">ユーザー管理</h2>
           <p class="muted">ここで作成したユーザーは、自分の動画記録だけを閲覧できます。</p>
           <form id="user-form" class="user-form">
-            <label for="new-display-name">表示名</label>
-            <input id="new-display-name" name="display_name" type="text" maxlength="60" autocomplete="name">
-            <label for="new-username">ユーザー名</label>
-            <input id="new-username" name="username" type="text" minlength="3" maxlength="32" pattern="[A-Za-z0-9_.-]+" autocomplete="off" required>
-            <label for="new-password">初期パスワード（8文字以上）</label>
-            <input id="new-password" name="password" type="password" minlength="8" maxlength="256" autocomplete="new-password" required>
-            <button class="button primary" type="submit">ユーザーを作成</button>
+            <label class="user-field" for="new-display-name">
+              <span>表示名</span>
+              <input id="new-display-name" name="display_name" type="text" maxlength="60" autocomplete="name">
+            </label>
+            <label class="user-field" for="new-username">
+              <span>ユーザー名</span>
+              <input id="new-username" name="username" type="text" minlength="3" maxlength="32" pattern="[A-Za-z0-9_.-]+" autocomplete="off" required>
+            </label>
+            <label class="user-field" for="new-password">
+              <span>初期パスワード（8文字以上）</span>
+              <input id="new-password" name="password" type="password" minlength="8" maxlength="256" autocomplete="new-password" required>
+            </label>
+            <button class="button primary user-submit" type="submit">ユーザーを作成</button>
           </form>
           <div id="admin-user-list" class="admin-user-list"></div>
           <p id="admin-message" class="message" role="status"></p>
@@ -82,33 +90,48 @@
             <span class="file-icon" aria-hidden="true">＋</span>
             <span id="file-label">動画ファイルを選択</span>
           </label>
-          <input id="video-file" type="file" accept="video/*" hidden>
-          <p id="file-info" class="file-info muted">動画ファイルが選択されていません。フラグ設定後、動画と JSON をまとめて送信できます。</p>
+          <input id="video-file" class="visually-hidden-input" type="file" accept="video/*">
+          <p id="file-info" class="file-info muted">動画を選ぶと、再生しながらイベント時刻を記録できます。</p>
+          <details class="annotation-tools draft-tools">
+            <summary>端末内の下書きを管理</summary>
+            <p class="muted local-draft-note">作業中のイベント時刻とタイトルは、このブラウザに7日間だけ保存されます。共有端末では作業後に削除してください。</p>
+            <button id="delete-local-drafts" class="button quiet" type="button">このアカウントの下書きを削除</button>
+            <p id="local-draft-message" class="message" role="status"></p>
+          </details>
         </section>
 
         <section id="annotation-panel" class="card annotation-card" hidden aria-labelledby="annotation-title">
           <div class="section-heading">
             <div>
               <p class="eyebrow">MANUAL TAGGING</p>
-              <h2 id="annotation-title">動画にフラグを付ける</h2>
+              <h2 id="annotation-title">イベント時刻を記録</h2>
             </div>
-            <span id="annotation-duration" class="file-size"></span>
+            <div class="annotation-head-actions">
+              <span id="annotation-duration" class="file-size"></span>
+              <button id="change-video-button" class="button quiet" type="button">動画を変更</button>
+            </div>
           </div>
-          <p class="muted">再生中にキーを押すか、工程ボタンを押すと現在時刻を記録します。数字キーは同じ針の同じイベントを上書きし、R・E は押すたびに追加されます。</p>
-          <label class="title-field" for="record-title">縫合タイトル
-            <input id="record-title" type="text" maxlength="100" placeholder="例：練習1・2針目" autocomplete="off">
-          </label>
+          <p class="muted annotation-instructions">再生しながら工程の瞬間を記録します。iPhoneでは全画面にせず再生してください。</p>
           <video id="annotation-video" class="annotation-video" controls playsinline></video>
-          <div class="playback-controls" aria-label="再生とコマ送り">
+          <div class="timestamp-actions">
+            <p id="next-event" class="next-event-label">1針目 · 次は ① 準備</p>
+            <button id="record-next-event" class="button primary next-event-button" type="button" disabled>① 準備を記録</button>
+            <button id="undo-last-event" class="button quiet undo-event-button" type="button" disabled>イベントを戻す</button>
+            <p id="current-event-feedback" class="current-event-feedback" role="status" aria-live="polite">再生しながらイベント時刻を記録できます。</p>
+          </div>
+          <details class="annotation-tools">
+            <summary>時刻・針番号・再生を調整</summary>
+            <div class="playback-controls" aria-label="再生とコマ送り">
             <button class="button quiet" type="button" data-playback-rate="0.5">0.5×</button>
             <button class="button quiet" type="button" data-playback-rate="1">1×</button>
             <button id="frame-back" class="button secondary" type="button">← 1コマ</button>
-            <label class="fps-control" for="frame-rate">fps
-              <input id="frame-rate" type="number" min="1" max="240" value="60" inputmode="numeric">
+            <label class="fps-control" for="frame-rate">fps（目安）
+              <input id="frame-rate" type="number" min="1" max="240" value="30" inputmode="numeric" aria-describedby="fps-help">
             </label>
             <button id="frame-forward" class="button secondary" type="button">1コマ →</button>
-          </div>
-          <div class="trim-markers">
+            </div>
+            <p id="fps-help" class="muted fps-help">フレーム送りは入力fpsに基づく時間移動です。動画の実フレーム境界と一致する保証はありません。</p>
+            <div class="trim-markers">
             <div class="trim-marker-heading">
               <div>
                 <p class="eyebrow">TRIM RANGE</p>
@@ -123,32 +146,44 @@
               <span id="stitch-end-time" class="trim-time">未設定</span>
             </div>
             <p class="muted trim-help">スマホ設置後の待ち時間を除くため、縫合開始と終了の瞬間を動画上で指定します。送信時にこの範囲で切り出し、フラグ時刻を開始からの秒数に直します。</p>
-          </div>
-          <div class="stitch-control">
+            </div>
+            <div class="stitch-control">
             <label for="stitch-number">針番号</label>
             <input id="stitch-number" type="number" min="1" step="1" value="1" inputmode="numeric">
-            <span id="next-event" class="muted">次の記録: ① 準備</span>
-          </div>
-          <div class="flag-grid" aria-label="イベントを記録">
-            <button class="flag-button" type="button" data-event="1"><kbd>1</kbd><span>① 準備</span></button>
-            <button class="flag-button" type="button" data-event="2"><kbd>2</kbd><span>② 運針</span></button>
-            <button class="flag-button" type="button" data-event="3"><kbd>3</kbd><span>③ 引き抜き</span></button>
-            <button class="flag-button" type="button" data-event="4"><kbd>4</kbd><span>④ 結紮</span></button>
-            <button class="flag-button" type="button" data-event="5"><kbd>5</kbd><span>1針終了</span></button>
-            <button class="flag-button secondary-flag" type="button" data-event="R"><kbd>R</kbd><span>持ち直し</span></button>
-            <button class="flag-button secondary-flag" type="button" data-event="E"><kbd>E</kbd><span>刺し直し</span></button>
-          </div>
-          <p class="keyboard-hint muted">← / →: 1コマ移動　·　S: 縫合開始　·　F: 縫合終了　·　1〜5: 工程イベント　·　R: 持ち直し　·　E: 刺し直し</p>
-          <div class="event-table-wrap">
+              <span>工程は1〜5の順に記録します</span>
+            </div>
+            <label class="title-field" for="record-title">記録タイトル（任意）
+              <input id="record-title" type="text" maxlength="100" placeholder="例：練習1・2針目" autocomplete="off">
+            </label>
+            <button id="clear-annotations" class="button quiet" type="button" disabled>イベント時刻をすべて消去</button>
+          </details>
+          <details class="annotation-tools extra-events">
+            <summary>別の工程を選んで記録</summary>
+            <div class="manual-event-controls">
+              <label for="manual-event-code">現在時刻に記録するイベント
+                <select id="manual-event-code">
+                  <option value="1">① 準備</option><option value="2">② 運針</option>
+                  <option value="3">③ 引き抜き</option><option value="4">④ 結紮</option>
+                  <option value="5">1針終了</option><option value="R">持ち直し</option>
+                  <option value="E">刺し直し</option>
+                </select>
+              </label>
+              <button id="record-selected-event" class="button secondary" type="button" disabled>この時刻を記録</button>
+            </div>
+          </details>
+          <details class="annotation-tools event-list-details">
+            <summary id="event-list-summary">記録一覧（0）</summary>
+            <div class="event-table-wrap">
             <table class="event-table">
               <thead><tr><th>針</th><th>イベント</th><th>時刻</th><th><span class="visually-hidden">操作</span></th></tr></thead>
               <tbody id="events-table-body"></tbody>
             </table>
             <p id="empty-events" class="empty-events muted">イベントはまだ記録されていません。</p>
-          </div>
+            </div>
+          </details>
+          <p id="submission-summary" class="muted submission-summary">記録内容はこの端末に下書き保存されます。</p>
           <div class="button-row annotation-actions">
-            <button id="upload-annotations" class="button primary" type="button" disabled>トリミング動画とフラグ JSON を一緒に送信</button>
-            <button id="clear-annotations" class="button quiet" type="button" disabled>記録を消去</button>
+            <button id="upload-annotations" class="button primary" type="button" disabled>イベント表示付き動画を保存</button>
           </div>
           <p id="annotation-message" class="message" role="status"></p>
         </section>
@@ -161,7 +196,7 @@
             </div>
             <span id="progress-label" class="progress-label">0%</span>
           </div>
-          <progress id="upload-progress" value="0" max="100">0%</progress>
+          <progress id="upload-progress" value="0" max="100" aria-label="動画のアップロード進捗">0%</progress>
           <p id="status-message" class="message"></p>
           <a id="upload-result-link" class="button secondary result-back" href="#" hidden>結果ページを開く</a>
         </section>

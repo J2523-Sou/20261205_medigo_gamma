@@ -17,7 +17,13 @@
 
       <section id="result-loading" class="card result-card" aria-live="polite">
         <h2>記録を読み込んでいます</h2>
-        <p class="muted">保存した動画とフラグを集計しています。</p>
+        <p class="muted">保存した動画とイベント時刻を集計しています。</p>
+      </section>
+
+      <section id="result-picker" class="card result-card" hidden aria-labelledby="result-picker-title">
+        <h2 id="result-picker-title">表示する結果を選択</h2>
+        <p class="muted">保存済みの記録を選ぶと、針ごとのイベント帯グラフを表示します。</p>
+        <div id="result-picker-list" class="result-picker-list"></div>
       </section>
 
       <section id="result-error" class="card" hidden aria-live="polite">
@@ -28,27 +34,27 @@
 
       <div id="result-content" hidden>
         <section class="card result-card" aria-labelledby="summary-title">
-          <p class="eyebrow">TIME BREAKDOWN</p>
-          <h2 id="summary-title">縫合時間の内訳</h2>
-          <p class="muted">記録されたイベント時刻の間を、その時点のイベントとして集計しています。評価点ではなく、時間の構成を確認するための表示です。</p>
+          <p class="eyebrow">STITCH BY STITCH</p>
+          <h2 id="summary-title">針ごとのイベント記録</h2>
+          <p class="muted">針ごとの記録区間を0〜100%にそろえた帯グラフです。各色はイベントの時間配分を示します。ホバーで動画内の時刻を確認でき、押すと該当位置へ移動します。</p>
           <div class="result-meta">
             <div><span class="result-meta-label">縫合時間</span><strong id="result-total-time">—</strong></div>
             <div><span class="result-meta-label">記録イベント</span><strong id="result-event-count">—</strong></div>
           </div>
-          <div id="time-breakdown-bar" class="time-breakdown-bar" role="img" aria-label="イベントごとの時間割合"></div>
-          <div id="time-breakdown-list" class="time-breakdown-list"></div>
+          <div id="stitch-results" class="stitch-results"></div>
           <p id="result-record-name" class="result-record-name muted"></p>
         </section>
 
         <section class="card result-video-card" aria-labelledby="result-video-title">
           <div class="section-heading"><div><p class="eyebrow">TRIMMED VIDEO</p><h2 id="result-video-title">縫合区間の動画</h2></div></div>
           <video id="result-video" class="result-video" controls playsinline preload="metadata"></video>
+          <p class="muted embedded-event-note">イベント名・針番号・時刻は動画内に表示されます。</p>
         </section>
         <div class="button-row result-actions">
           <a class="button primary" href="/">次の動画を記録</a>
         </div>
       </div>
-      <footer>時間の内訳は記録されたフラグ間隔から算出しています。</footer>
+      <footer>時刻は切り出した動画の先頭からの経過時間です。</footer>
     </main>
   </body>
 </html>

@@ -189,6 +189,112 @@ app.post('/api/admin/users', requireAuth, requireAdmin, async (req, res) => {
   }
 });
 
+const trainableEventCodes = new Set(['1', '2', '3', '4', '5', 'R', 'E']);
+
+function saveRecordDocument(recordId, document) {
+  const jsonPath = path.join(uploadDir, 'records', recordId, 'flags.json');
+  const temporaryFile = `${jsonPath}.${crypto.randomUUID()}.tmp`;
+  try {
+    fs.writeFileSync(temporaryFile, `${JSON.stringify(document, null, 2)}\n`, { encoding: 'utf8', mode: 0o600, flag: 'wx' });
+    fs.renameSync(temporaryFile, jsonPath);
+    fs.chmodSync(jsonPath, 0o600);
+  } finally {
+    if (fs.existsSync(temporaryFile)) fs.rmSync(temporaryFile, { force: true });
+  }
+}
+
+app.get('/api/admin/training-reviews', requireAuth, requireAdmin, (req, res) => {
+  const recordsRoot = path.join(uploadDir, 'records');
+  if (!fs.existsSync(recordsRoot)) return res.json({ records: [] });
+  const records = fs.readdirSync(recordsRoot, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => {
+      const saved = readSavedRecord(entry.name);
+      if (!saved) return null;
+      const { document } = saved;
+      if (document.user_id === req.user.id || document.training_consent?.opted_in !== true ||
+        document.annotation_review?.status !== 'complete') return null;
+      const owner = users.find((user) => user.id === document.user_id);
+      return {
+        id: entry.name,
+        title: document.title || '縫合記録',
+        owner_label: owner?.display_name || 'ユーザー',
+        duration_s: Number(document.video?.duration_s) || 0,
+        events: (Array.isArray(document.events) ? document.events : [])
+          .filter((event) => trainableEventCodes.has(String(event.event)))
+          .map((event) => ({ event: String(event.event), time_s: Number(event.time_s) })),
+        independent_event_review: document.independent_event_review ? {
+          verified_positive_events: document.independent_event_review.verified_positive_events === true,
+          verified_absent_events: Array.isArray(document.independent_event_review.verified_absent_events)
+            ? document.independent_event_review.verified_absent_events : [],
+          reviewed_at: document.independent_event_review.reviewed_at || null,
+        } : null,
+      };
+    })
+    .filter(Boolean)
+    .sort((a, b) => a.title.localeCompare(b.title));
+  res.json({ records });
+});
+
+app.post('/api/admin/training-reviews/:recordId', requireAuth, requireAdmin, (req, res) => {
+  const saved = readSavedRecord(req.params.recordId);
+  if (!saved || saved.document.user_id === req.user.id) return res.status(404).json({ error: 'レビュー対象が見つかりません。' });
+  const { document } = saved;
+  if (document.training_consent?.opted_in !== true || document.annotation_review?.status !== 'complete') {
+    return res.status(409).json({ error: '本人の学習同意と全編レビューがある記録だけレビューできます。' });
+  }
+  if (req.body?.reviewed_full_clip !== true || req.body?.verified_positive_events !== true ||
+    !Array.isArray(req.body.confirmed_absent_events) || req.body.confirmed_absent_events.length > trainableEventCodes.size) {
+    return res.status(400).json({ error: '動画全体の確認結果がありません。' });
+  }
+  const absentEvents = [...new Set(req.body.confirmed_absent_events.map(String))];
+  if (absentEvents.some((event) => !trainableEventCodes.has(event))) {
+    return res.status(400).json({ error: 'イベント種別が正しくありません。' });
+  }
+  const positiveEvents = new Set((document.events || []).map((event) => String(event.event)));
+  if (absentEvents.some((event) => positiveEvents.has(event))) {
+    return res.status(400).json({ error: '動画内に記録されたイベントを「発生なし」には指定できません。' });
+  }
+  document.independent_event_review = {
+    schema_version: 1,
+    reviewer_user_id: req.user.id,
+    reviewed_at: new Date().toISOString(),
+    scope_start_s: 0,
+    scope_end_s: Number(document.video?.duration_s) || 0,
+    verified_positive_events: true,
+    verified_absent_events: absentEvents,
+  };
+  try {
+    saveRecordDocument(req.params.recordId, document);
+    res.json({ ok: true, reviewed_absent_count: absentEvents.length });
+  } catch (error) {
+    console.error('Training review save failed:', error.message);
+    res.status(500).json({ error: 'レビューを保存できませんでした。' });
+  }
+});
+
+app.post('/api/records/:recordId/training-consent/withdraw', requireAuth, (req, res) => {
+  const saved = readSavedRecord(req.params.recordId);
+  if (!saved || saved.document.user_id !== req.user.id) return res.status(404).json({ error: '記録が見つかりません。' });
+  const { document } = saved;
+  const consent = document.training_consent;
+  if (consent?.opted_in !== true) return res.status(409).json({ error: 'この記録は現在、学習利用に同意されていません。' });
+  const withdrawnAt = new Date().toISOString();
+  document.training_consent = {
+    ...consent,
+    opted_in: false,
+    withdrawn_at: withdrawnAt,
+    history: [...(Array.isArray(consent.history) ? consent.history : []), { action: 'withdrawn', at: withdrawnAt }],
+  };
+  try {
+    saveRecordDocument(req.params.recordId, document);
+    res.json({ ok: true, opted_in: false });
+  } catch (error) {
+    console.error('Training consent withdrawal failed:', error.message);
+    res.status(500).json({ error: '同意を撤回できませんでした。' });
+  }
+});
+
 app.post('/api/login', async (req, res) => {
   const ip = req.ip || req.socket.remoteAddress || 'unknown';
   if (!rateLimitMap(loginAttempts, ip)) {
@@ -307,7 +413,74 @@ app.post('/api/upload', requireAuth, upload.single('video'), (req, res) => {
   });
 });
 
-function trimVideo(inputPath, outputPath, startSeconds, durationSeconds) {
+const embeddedEventNames = {
+  '1': '① 準備',
+  '2': '② 運針',
+  '3': '③ 引き抜き',
+  '4': '④ 結紮',
+  '5': '1針終了',
+  R: '持ち直し',
+  E: '刺し直し',
+};
+
+function formatAssTime(seconds) {
+  const centiseconds = Math.max(0, Math.round((Number(seconds) || 0) * 100));
+  const hours = Math.floor(centiseconds / 360000);
+  const minutes = Math.floor((centiseconds % 360000) / 6000);
+  const wholeSeconds = Math.floor((centiseconds % 6000) / 100);
+  const fractional = centiseconds % 100;
+  return `${hours}:${String(minutes).padStart(2, '0')}:${String(wholeSeconds).padStart(2, '0')}.${String(fractional).padStart(2, '0')}`;
+}
+
+function escapeAssText(value) {
+  return String(value).replace(/\\/g, '\\\\').replace(/\{/g, '\\{').replace(/\}/g, '\\}').replace(/[\r\n]+/g, ' ');
+}
+
+function createEventSubtitle(events, durationSeconds) {
+  const sorted = events
+    .map((event) => ({ ...event, time_s: Math.round(event.time_s * 100) / 100 }))
+    .sort((a, b) => a.time_s - b.time_s || a.stitch - b.stitch);
+  const eventGroups = [];
+  for (const event of sorted) {
+    const start = Math.max(0, Math.min(durationSeconds, event.time_s));
+    const group = eventGroups.at(-1);
+    if (group && group.start === start) group.events.push(event);
+    else eventGroups.push({ start, events: [event] });
+  }
+  const dialogues = eventGroups.map((group, index) => {
+    const nextGroup = eventGroups[index + 1];
+    const end = Math.max(group.start, Math.min(durationSeconds, nextGroup?.start ?? durationSeconds, group.start + 2));
+    if (end <= group.start) return '';
+    const captions = group.events.map((event) =>
+      `${event.stitch}針目  ${embeddedEventNames[String(event.event)] || `イベント ${event.event}`}  ${formatAssTime(group.start)}`);
+    return `Dialogue: 0,${formatAssTime(group.start)},${formatAssTime(end)},Event,,0,0,0,,${captions.map(escapeAssText).join('\\N')}`;
+  }).filter(Boolean);
+  const ass = [
+    '[Script Info]',
+    'ScriptType: v4.00+',
+    'PlayResX: 1280',
+    'PlayResY: 720',
+    'ScaledBorderAndShadow: yes',
+    'WrapStyle: 2',
+    '',
+    '[V4+ Styles]',
+    'Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding',
+    'Style: Event,sans-serif,36,&H00FFFFFF,&H000000FF,&H80000000,&H80000000,-1,0,0,0,100,100,0,0,3,1.5,0.5,2,28,28,32,1',
+    '',
+    '[Events]',
+    'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text',
+    ...dialogues,
+    '',
+  ].join('\n');
+  return `\uFEFF${ass}`;
+}
+
+function escapeFilterPath(filePath) {
+  return filePath.replace(/\\/g, '\\\\').replace(/:/g, '\\:').replace(/'/g, "\\'")
+    .replace(/,/g, '\\,').replace(/\[/g, '\\[').replace(/\]/g, '\\]');
+}
+
+function trimVideo(inputPath, outputPath, startSeconds, durationSeconds, subtitlePath) {
   return new Promise((resolve, reject) => {
     if (!ffmpegPath) return reject(new Error('このサーバー向けの FFmpeg が見つかりません。'));
     const args = [
@@ -315,6 +488,7 @@ function trimVideo(inputPath, outputPath, startSeconds, durationSeconds) {
       '-ss', startSeconds.toFixed(3),
       '-i', inputPath,
       '-t', durationSeconds.toFixed(3),
+      '-vf', `subtitles=filename='${escapeFilterPath(subtitlePath)}'`,
       '-map', '0:v:0', '-map', '0:a?',
       '-sn', '-dn',
       '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p',
@@ -386,9 +560,6 @@ app.post('/api/records', requireAuth, upload.single('video'), async (req, res) =
     const jsonFilename = 'flags.json';
     const outputVideoPath = path.join(recordDirectory, videoFilename);
     const trimDuration = end - start;
-    await trimVideo(sourcePath, outputVideoPath, start, trimDuration);
-    fs.chmodSync(outputVideoPath, 0o600);
-
     const safeSourceName = path.basename(String(payload.video.file_name || req.file.originalname)).slice(0, 255);
     const tagEvents = includedEvents
       .slice()
@@ -400,15 +571,37 @@ app.post('/api/records', requireAuth, upload.single('video'), async (req, res) =
         time_s: Number((entry.time_s - start).toFixed(3)),
         source_time_s: Number(entry.time_s.toFixed(3)),
       }));
+    const subtitlePath = path.join(recordDirectory, 'events.ass');
+    fs.writeFileSync(subtitlePath, createEventSubtitle(tagEvents, trimDuration), { encoding: 'utf8', mode: 0o600, flag: 'wx' });
+    try {
+      await trimVideo(sourcePath, outputVideoPath, start, trimDuration, subtitlePath);
+    } finally {
+      if (fs.existsSync(subtitlePath)) fs.rmSync(subtitlePath, { force: true });
+    }
+    fs.chmodSync(outputVideoPath, 0o600);
+
     const normalizedEvents = [
       { video: videoFilename, stitch: 0, event: 'STITCH_START', time_s: 0, source_time_s: Number(start.toFixed(3)) },
       ...tagEvents,
       { video: videoFilename, stitch: 0, event: 'STITCH_END', time_s: Number(trimDuration.toFixed(3)), source_time_s: Number(end.toFixed(3)) },
     ].sort((a, b) => a.time_s - b.time_s || a.stitch - b.stitch);
     const document = {
-      schema_version: 2,
+      schema_version: 3,
       created_at: typeof payload.created_at === 'string' ? payload.created_at : new Date().toISOString(),
       user_id: req.user.id,
+      training_consent: {
+        opted_in: payload.training_consent === true,
+        consent_version: 'event-training-v1',
+        consented_at: payload.training_consent === true ? new Date().toISOString() : null,
+      },
+      annotation_review: {
+        status: payload.annotation_review_complete === true ? 'complete' : 'unknown',
+        reviewer_user_id: payload.annotation_review_complete === true ? req.user.id : null,
+        reviewed_at: payload.annotation_review_complete === true ? new Date().toISOString() : null,
+        scope_start_s: 0,
+        scope_end_s: Number(trimDuration.toFixed(3)),
+        checked_event_codes: payload.annotation_review_complete === true ? [...trainableEventCodes] : [],
+      },
       title: (typeof payload.title === 'string' ? payload.title.trim() : '') || safeSourceName,
       video: {
         file_name: videoFilename,
@@ -523,6 +716,10 @@ app.get('/api/records/:recordId', requireAuth, (req, res) => {
     duration_s: document.trim?.duration_s ?? document.video?.duration_s ?? 0,
     events: Array.isArray(document.events) ? document.events : [],
     event_definitions: document.event_definitions || {},
+    training_consent: {
+      opted_in: document.training_consent?.opted_in === true,
+      can_withdraw: document.user_id === req.user.id && document.training_consent?.opted_in === true,
+    },
   });
 });
 
