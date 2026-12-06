@@ -22,7 +22,7 @@
 
       <section id="result-picker" class="card result-card" hidden aria-labelledby="result-picker-title">
         <h2 id="result-picker-title">表示する結果を選択</h2>
-        <p class="muted">保存済みの記録を選ぶと、針ごとのイベント帯グラフを表示します。</p>
+        <p class="muted">保存済みの記録を選ぶと、区間ごとのイベント帯グラフを表示します。</p>
         <div id="result-picker-list" class="result-picker-list"></div>
       </section>
 
@@ -34,11 +34,11 @@
 
       <div id="result-content" hidden>
         <section class="card result-card" aria-labelledby="summary-title">
-          <p class="eyebrow">STITCH BY STITCH</p>
-          <h2 id="summary-title">針ごとのイベント記録</h2>
-          <p class="muted">針ごとの記録区間を0〜100%にそろえた帯グラフです。各色はイベントの時間配分を示します。ホバーで動画内の時刻を確認でき、押すと該当位置へ移動します。</p>
+          <p class="eyebrow">EVENT TIMELINE</p>
+          <h2 id="summary-title">区間ごとのイベント記録</h2>
+          <p class="muted">各区間の長さを0〜100%にそろえた帯グラフです。各色はイベントの時間配分を示します。ホバーで動画内の時刻を確認でき、押すと該当位置へ移動します。</p>
           <div class="result-meta">
-            <div><span class="result-meta-label">縫合時間</span><strong id="result-total-time">—</strong></div>
+            <div><span class="result-meta-label">記録時間</span><strong id="result-total-time">—</strong></div>
             <div><span class="result-meta-label">記録イベント</span><strong id="result-event-count">—</strong></div>
           </div>
           <div id="stitch-results" class="stitch-results"></div>
@@ -46,9 +46,9 @@
         </section>
 
         <section class="card result-video-card" aria-labelledby="result-video-title">
-          <div class="section-heading"><div><p class="eyebrow">TRIMMED VIDEO</p><h2 id="result-video-title">縫合区間の動画</h2></div></div>
+          <div class="section-heading"><div><p class="eyebrow">TRIMMED VIDEO</p><h2 id="result-video-title">記録区間の動画</h2></div></div>
           <video id="result-video" class="result-video" controls playsinline preload="metadata"></video>
-          <p class="muted embedded-event-note">イベント名・針番号・時刻は動画内に表示されます。</p>
+          <p class="muted embedded-event-note">イベント名・区間番号・時刻は動画内に表示されます。</p>
         </section>
         <div class="button-row result-actions">
           <a class="button primary" href="/">次の動画を記録</a>

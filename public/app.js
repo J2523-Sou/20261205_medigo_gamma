@@ -97,6 +97,7 @@ let eventDescriptions = {
 let configuredEventCodes = ['1', '2', '3', '4', '5', 'R', 'E'];
 let stitchStartName = '縫合開始';
 let stitchEndName = '縫合終了';
+let eventSettingsRevision = '';
 
 function setMessage(element, text, tone = '') {
   element.textContent = text;
@@ -250,6 +251,7 @@ function showApp(authenticated, user = null) {
 function applyEventSettings(settings) {
   const events = Array.isArray(settings?.events) ? settings.events : [];
   if (!events.length) return;
+  eventSettingsRevision = typeof settings.revision === 'string' ? settings.revision : '';
   configuredEventCodes = events.map((item) => String(item.code));
   for (const item of events) eventDescriptions[item.code] = { short: item.name, detail: item.detail || '' };
   stitchStartName = settings.stitch_start_name || stitchStartName;
@@ -521,7 +523,7 @@ startRecordingButton.addEventListener('click', () => {
     startRecordingButton.disabled = true;
     stopRecordingButton.disabled = false;
     recordingBadge.hidden = false;
-    setMessage(cameraMessage, '撮影中です。縫合が終わったら撮影終了を押してください。');
+    setMessage(cameraMessage, '撮影中です。記録が終わったら撮影終了を押してください。');
   } catch {
     setMessage(cameraMessage, 'このブラウザでは撮影を開始できませんでした。', 'error');
   }
@@ -579,7 +581,7 @@ function setSelectedVideo(file, source) {
     fileInfo.textContent = '動画を選ぶと、再生しながらイベント時刻を記録できます。';
   }
   recordTitleInput.value = '';
-  recordTitleInput.placeholder = file ? file.name.replace(/\.[^.]+$/, '') : '例：練習1・2針目';
+  recordTitleInput.placeholder = file ? file.name.replace(/\.[^.]+$/, '') : '例：練習1・区間2';
   loadAnnotationVideo(file);
 }
 
@@ -668,16 +670,16 @@ function saveAnnotationUndoPoint() {
 function updateNextEvent() {
   const stitch = currentStitch();
   if (!stitch) {
-    nextEventLabel.textContent = '針番号を確認してください';
-    recordNextEventButton.textContent = '針番号を確認';
+    nextEventLabel.textContent = '区間番号を確認してください';
+    recordNextEventButton.textContent = '区間番号を確認';
     recordNextEventButton.disabled = true;
     return;
   }
   const sequentialCodes = configuredEventCodes.filter((code) => code !== 'R' && code !== 'E');
   const marked = new Set(annotationEvents.filter((entry) => entry.stitch === stitch && sequentialCodes.includes(entry.event)).map((entry) => entry.event));
   const next = sequentialCodes.find((event) => !marked.has(event));
-  nextEventLabel.textContent = `${stitch}針目 · ${next ? `次は ${eventDescriptions[next].short}` : '工程を記録済み'}`;
-  recordNextEventButton.textContent = next ? `${eventDescriptions[next].short} を記録` : 'この針は記録済み';
+  nextEventLabel.textContent = `区間 ${stitch} · ${next ? `次は ${eventDescriptions[next].short}` : '設定イベントを記録済み'}`;
+  recordNextEventButton.textContent = next ? `${eventDescriptions[next].short} を記録` : 'この区間は記録済み';
   recordNextEventButton.disabled = !next || !annotationMetadataReady || draftRestorePending || uploadComplete || uploadInProgress;
 }
 
@@ -731,7 +733,7 @@ function renderAnnotationEvents() {
     deleteButton.type = 'button';
     deleteButton.className = 'delete-event';
     deleteButton.textContent = '削除';
-    deleteButton.setAttribute('aria-label', `${entry.stitch}針目 ${entry.event} のフラグを削除`);
+    deleteButton.setAttribute('aria-label', `区間 ${entry.stitch}・イベント ${entry.event} の記録を削除`);
     deleteButton.addEventListener('click', () => {
       saveAnnotationUndoPoint();
       annotationEvents = annotationEvents.filter((item) => item.id !== entry.id);
@@ -746,7 +748,7 @@ function renderAnnotationEvents() {
   undoLastEventButton.disabled = annotationUndoStack.length === 0;
   const latest = annotationEvents.reduce((best, entry) => !best || entry.id > best.id ? entry : best, null);
   currentEventFeedback.textContent = latest
-    ? `直近: ${latest.stitch}針目 · ${eventDescriptions[latest.event].short} · ${latest.time_s.toFixed(3)} 秒`
+    ? `直近: 区間 ${latest.stitch} · ${eventDescriptions[latest.event].short} · ${latest.time_s.toFixed(3)} 秒`
     : '再生しながらイベント時刻を記録できます。';
   persistAnnotationDraft();
   updateNextEvent();
@@ -758,7 +760,7 @@ function recordAnnotation(eventCode) {
   const stitch = currentStitch();
   if (!stitch) {
     stitchNumberInput.focus();
-    setMessage(annotationMessage, '針番号は1以上の整数で入力してください。', 'error');
+    setMessage(annotationMessage, '区間番号は1以上の整数で入力してください。', 'error');
     return;
   }
   const event = String(eventCode).toUpperCase();
@@ -768,15 +770,15 @@ function recordAnnotation(eventCode) {
   const existing = configuredEventCodes.includes(event) && event !== 'R' && event !== 'E'
     ? annotationEvents.find((entry) => entry.stitch === stitch && entry.event === event)
     : undefined;
-  if (existing && !window.confirm(`${stitch}針目の「${eventDescriptions[event].short}」を ${timestamp.toFixed(3)} 秒に変更しますか？`)) return;
+  if (existing && !window.confirm(`区間 ${stitch} の「${eventDescriptions[event].short}」を ${timestamp.toFixed(3)} 秒に変更しますか？`)) return;
   saveAnnotationUndoPoint();
   const entry = { id: existing?.id || nextEventId++, stitch, event, time_s: timestamp };
   if (existing) {
     annotationEvents = annotationEvents.map((item) => item.id === existing.id ? entry : item);
-    setMessage(annotationMessage, `${stitch}針目の「${eventDescriptions[event].short}」を ${formatTime(timestamp)} に修正しました。`, 'success');
+    setMessage(annotationMessage, `区間 ${stitch} の「${eventDescriptions[event].short}」を ${formatTime(timestamp)} に修正しました。`, 'success');
   } else {
     annotationEvents.push(entry);
-    setMessage(annotationMessage, `${stitch}針目に「${eventDescriptions[event].short}」を ${formatTime(timestamp)} で記録しました。`, 'success');
+    setMessage(annotationMessage, `区間 ${stitch} に「${eventDescriptions[event].short}」を ${formatTime(timestamp)} で記録しました。`, 'success');
     const sequentialCodes = configuredEventCodes.filter((code) => code !== 'R' && code !== 'E');
     if (event === sequentialCodes.at(-1)) stitchNumberInput.value = String(stitch + 1);
   }
@@ -899,6 +901,7 @@ function uploadTrimmedRecord() {
     event_definitions: Object.fromEntries(configuredEventCodes.map((code) => [code, eventDescriptions[code]?.detail || ''])),
     event_name_definitions: Object.fromEntries(configuredEventCodes.map((code) => [code, eventDescriptions[code]?.short || `イベント ${code}`])),
     boundary_definitions: { STITCH_START: stitchStartName, STITCH_END: stitchEndName },
+    event_settings_revision: eventSettingsRevision,
     events: annotationEvents
       .slice()
       .sort((a, b) => a.stitch - b.stitch || a.time_s - b.time_s || a.id - b.id)
@@ -939,7 +942,7 @@ function uploadTrimmedRecord() {
       progressLabel.textContent = '100%';
       statusTitle.textContent = '送信完了';
       setMessage(statusMessage, '記録を保存しました。結果ページを開くか、一覧から続けて記録できます。','success');
-      setMessage(annotationMessage, `送信完了。工程イベント ${result.tag_count} 件の時刻を保存しました。`, 'success');
+      setMessage(annotationMessage, `送信完了。イベント ${result.tag_count} 件の時刻を保存しました。`, 'success');
       loadComparisonRecords();
       const resultUrl = `/result.html?id=${encodeURIComponent(result.record_id)}`;
       uploadResultLink.href = resultUrl;
