@@ -6,6 +6,12 @@ const userForm = document.querySelector('#user-form');
 const adminPanel = document.querySelector('#admin-panel');
 const adminUserList = document.querySelector('#admin-user-list');
 const adminMessage = document.querySelector('#admin-message');
+const eventSettingsForm = document.querySelector('#event-settings-form');
+const eventCountInput = document.querySelector('#event-count');
+const eventNameFields = document.querySelector('#event-name-fields');
+const eventSettingsMessage = document.querySelector('#event-settings-message');
+const stitchStartButtonName = document.querySelector('#stitch-start-button-name');
+const stitchEndButtonName = document.querySelector('#stitch-end-button-name');
 const accountLabel = document.querySelector('#account-label');
 const sessionControls = document.querySelector('#session-controls');
 const submissionSummary = document.querySelector('#submission-summary');
@@ -77,7 +83,7 @@ let annotationLoadGeneration = 0;
 let currentUserId = '';
 const annotationDraftTtlMs = 7 * 24 * 60 * 60 * 1000;
 
-const eventDescriptions = {
+let eventDescriptions = {
   '1': { short: '① 準備', detail: '持針器で針をつかんだ瞬間' },
   '2': { short: '② 運針', detail: '針先が組織に触れた瞬間' },
   '3': { short: '③ 引き抜き', detail: '反対側から針先が出た瞬間' },
@@ -88,6 +94,9 @@ const eventDescriptions = {
   STITCH_START: { short: '縫合開始', detail: 'トリミング後の動画の開始点' },
   STITCH_END: { short: '縫合終了', detail: 'トリミング後の動画の終了点' },
 };
+let configuredEventCodes = ['1', '2', '3', '4', '5', 'R', 'E'];
+let stitchStartName = '縫合開始';
+let stitchEndName = '縫合終了';
 
 function setMessage(element, text, tone = '') {
   element.textContent = text;
@@ -227,7 +236,9 @@ function showApp(authenticated, user = null) {
     adminPanel.hidden = user?.role !== 'admin';
     if (user?.role === 'admin') {
       loadAdminUsers();
+      loadAdminEventSettings();
     }
+    loadEventSettings();
     loadComparisonRecords();
   } else {
     currentUserId = '';
@@ -235,6 +246,91 @@ function showApp(authenticated, user = null) {
     loginForm.reset();
   }
 }
+
+function applyEventSettings(settings) {
+  const events = Array.isArray(settings?.events) ? settings.events : [];
+  if (!events.length) return;
+  configuredEventCodes = events.map((item) => String(item.code));
+  for (const item of events) eventDescriptions[item.code] = { short: item.name, detail: item.detail || '' };
+  stitchStartName = settings.stitch_start_name || stitchStartName;
+  stitchEndName = settings.stitch_end_name || stitchEndName;
+  stitchStartButtonName.textContent = stitchStartName;
+  stitchEndButtonName.textContent = stitchEndName;
+  manualEventCode.replaceChildren();
+  for (const item of events) {
+    const option = document.createElement('option');
+    option.value = item.code;
+    option.textContent = item.name;
+    manualEventCode.append(option);
+  }
+  updateNextEvent();
+  renderAnnotationEvents();
+}
+
+async function loadEventSettings() {
+  try { applyEventSettings(await request('/api/event-settings')); } catch { /* Use defaults when the settings endpoint is unavailable. */ }
+}
+
+function renderEventNameFields(events) {
+  const count = Math.max(1, Math.min(20, Number(eventCountInput.value) || events.length || 1));
+  eventCountInput.value = String(count);
+  const existingValues = [...eventNameFields.querySelectorAll('.event-name-field')].map((field) => ({
+    name: field.querySelector('input[name^="event_name_"]')?.value || '',
+    detail: field.querySelector('input[name^="event_detail_"]')?.value || '',
+  }));
+  eventNameFields.replaceChildren();
+  for (let index = 0; index < count; index += 1) {
+    const item = events[index] || existingValues[index] || { name: '', detail: '' };
+    const field = document.createElement('label');
+    field.className = 'event-name-field';
+    field.append(document.createTextNode(`イベント ${index + 1} の名前`));
+    const input = document.createElement('input');
+    input.name = `event_name_${index}`;
+    input.value = item.name || '';
+    input.maxLength = 40;
+    input.required = true;
+    field.append(input);
+    const detail = document.createElement('input');
+    detail.name = `event_detail_${index}`;
+    detail.value = item.detail || '';
+    detail.maxLength = 120;
+    detail.placeholder = '説明（任意）';
+    detail.setAttribute('aria-label', `イベント ${index + 1} の説明`);
+    field.append(detail);
+    eventNameFields.append(field);
+  }
+}
+
+async function loadAdminEventSettings() {
+  try {
+    const settings = await request('/api/event-settings');
+    eventSettingsForm.elements.stitch_start_name.value = settings.stitch_start_name || '縫合開始';
+    eventSettingsForm.elements.stitch_end_name.value = settings.stitch_end_name || '縫合終了';
+    eventCountInput.value = String(settings.events.length);
+    renderEventNameFields(settings.events);
+  } catch (error) { setMessage(eventSettingsMessage, error.message, 'error'); }
+}
+
+eventCountInput.addEventListener('change', () => renderEventNameFields([]));
+eventSettingsForm.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const button = eventSettingsForm.querySelector('button[type="submit"]');
+  button.disabled = true;
+  const count = Number(eventCountInput.value);
+  const events = Array.from({ length: count }, (_, index) => ({
+    name: eventSettingsForm.elements[`event_name_${index}`]?.value || '',
+    detail: eventSettingsForm.elements[`event_detail_${index}`]?.value || '',
+  }));
+  try {
+    const settings = await request('/api/admin/event-settings', {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ events, stitch_start_name: eventSettingsForm.elements.stitch_start_name.value, stitch_end_name: eventSettingsForm.elements.stitch_end_name.value }),
+    });
+    applyEventSettings(settings);
+    setMessage(eventSettingsMessage, '設定を保存しました。新しい記録から反映されます。', 'success');
+  } catch (error) { setMessage(eventSettingsMessage, error.message, 'error'); }
+  finally { button.disabled = false; }
+});
 
 async function checkSession() {
   try {
@@ -577,8 +673,9 @@ function updateNextEvent() {
     recordNextEventButton.disabled = true;
     return;
   }
-  const marked = new Set(annotationEvents.filter((entry) => entry.stitch === stitch && /^[1-5]$/.test(entry.event)).map((entry) => entry.event));
-  const next = ['1', '2', '3', '4', '5'].find((event) => !marked.has(event));
+  const sequentialCodes = configuredEventCodes.filter((code) => code !== 'R' && code !== 'E');
+  const marked = new Set(annotationEvents.filter((entry) => entry.stitch === stitch && sequentialCodes.includes(entry.event)).map((entry) => entry.event));
+  const next = sequentialCodes.find((event) => !marked.has(event));
   nextEventLabel.textContent = `${stitch}針目 · ${next ? `次は ${eventDescriptions[next].short}` : '工程を記録済み'}`;
   recordNextEventButton.textContent = next ? `${eventDescriptions[next].short} を記録` : 'この針は記録済み';
   recordNextEventButton.disabled = !next || !annotationMetadataReady || draftRestorePending || uploadComplete || uploadInProgress;
@@ -668,7 +765,7 @@ function recordAnnotation(eventCode) {
   const time = Number(annotationVideo.currentTime || 0);
   if (!Number.isFinite(time)) return;
   const timestamp = Number(time.toFixed(3));
-  const existing = /^[1-5]$/.test(event)
+  const existing = configuredEventCodes.includes(event) && event !== 'R' && event !== 'E'
     ? annotationEvents.find((entry) => entry.stitch === stitch && entry.event === event)
     : undefined;
   if (existing && !window.confirm(`${stitch}針目の「${eventDescriptions[event].short}」を ${timestamp.toFixed(3)} 秒に変更しますか？`)) return;
@@ -680,7 +777,8 @@ function recordAnnotation(eventCode) {
   } else {
     annotationEvents.push(entry);
     setMessage(annotationMessage, `${stitch}針目に「${eventDescriptions[event].short}」を ${formatTime(timestamp)} で記録しました。`, 'success');
-    if (event === '5') stitchNumberInput.value = String(stitch + 1);
+    const sequentialCodes = configuredEventCodes.filter((code) => code !== 'R' && code !== 'E');
+    if (event === sequentialCodes.at(-1)) stitchNumberInput.value = String(stitch + 1);
   }
   renderAnnotationEvents();
 }
@@ -696,7 +794,7 @@ function setStitchBoundary(boundary) {
   else stitchEndTime = time;
   updateTrimState();
   renderAnnotationEvents();
-  const label = boundary === 'start' ? '縫合開始' : '縫合終了';
+  const label = boundary === 'start' ? stitchStartName : stitchEndName;
   setMessage(annotationMessage, `${label}を ${formatTime(time)} に設定しました。`, 'success');
 }
 
@@ -710,8 +808,9 @@ function moveOneFrame(direction) {
 recordNextEventButton.addEventListener('click', () => {
   const stitch = currentStitch();
   if (!stitch) return;
-  const marked = new Set(annotationEvents.filter((entry) => entry.stitch === stitch && /^[1-5]$/.test(entry.event)).map((entry) => entry.event));
-  const next = ['1', '2', '3', '4', '5'].find((event) => !marked.has(event));
+  const sequentialCodes = configuredEventCodes.filter((code) => code !== 'R' && code !== 'E');
+  const marked = new Set(annotationEvents.filter((entry) => entry.stitch === stitch && sequentialCodes.includes(entry.event)).map((entry) => entry.event));
+  const next = sequentialCodes.find((event) => !marked.has(event));
   if (next) recordAnnotation(next);
 });
 undoLastEventButton.addEventListener('click', () => {
@@ -754,7 +853,7 @@ document.addEventListener('keydown', (event) => {
   if (key === 'S' || key === 'F') {
     event.preventDefault();
     setStitchBoundary(key === 'S' ? 'start' : 'end');
-  } else if (/^[1-5RE]$/.test(key)) {
+  } else if (configuredEventCodes.includes(key)) {
     event.preventDefault();
     recordAnnotation(key);
   }
@@ -797,7 +896,9 @@ function uploadTrimmedRecord() {
     },
     trim: { start_s: stitchStartTime, end_s: stitchEndTime },
     frame_rate_fps: Math.max(1, Math.min(240, Number(frameRateInput.value) || 30)),
-    event_definitions: Object.fromEntries(Object.entries(eventDescriptions).map(([code, definition]) => [code, definition.detail])),
+    event_definitions: Object.fromEntries(configuredEventCodes.map((code) => [code, eventDescriptions[code]?.detail || ''])),
+    event_name_definitions: Object.fromEntries(configuredEventCodes.map((code) => [code, eventDescriptions[code]?.short || `イベント ${code}`])),
+    boundary_definitions: { STITCH_START: stitchStartName, STITCH_END: stitchEndName },
     events: annotationEvents
       .slice()
       .sort((a, b) => a.stitch - b.stitch || a.time_s - b.time_s || a.id - b.id)

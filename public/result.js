@@ -59,6 +59,9 @@ function positionBandTooltip(chart, tooltip, anchor, clientX, clientY) {
 }
 
 function renderSummary(record) {
+  Object.assign(eventNames, record.event_name_definitions || {});
+  if (record.boundary_definitions?.STITCH_START) eventNames.STITCH_START = record.boundary_definitions.STITCH_START;
+  if (record.boundary_definitions?.STITCH_END) eventNames.STITCH_END = record.boundary_definitions.STITCH_END;
   const { duration, events } = getResultEvents(record);
   document.querySelector('#result-total-time').textContent = formatDuration(duration);
   document.querySelector('#result-event-count').textContent = `${events.length} 件`;

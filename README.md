@@ -11,6 +11,8 @@
 
 ## 起動
 
+すぐ起動したい場合は [`LOCAL_SETUP.md`](LOCAL_SETUP.md)、詳しい説明は [`docs/LOCAL_DEVELOPMENT.md`](docs/LOCAL_DEVELOPMENT.md) を参照してください。
+
 ```sh
 test -f .env || cp .env.example .env
 ```
