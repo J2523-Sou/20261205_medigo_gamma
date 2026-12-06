@@ -64,6 +64,34 @@ python3 pipeline.py train --epochs 20 --batch-size 4
 
 AIxSuture は模擬環境の縫合動画314本を公開していますが、Zenodo上のファイルは合計約102 GBで、ライセンスは CC BY-NC-ND 4.0 です。縫合技能評価用で、組織変位の正解ラベルは説明されていません。実動画を追加するときは、目的との適合性とライセンス条件を確認し、派生物を共有しない条件を含めて扱います。
 
+### 縫合イベントのラベル
+
+手技イベントの時刻ラベルは `annotations/` に JSON で保存します。動画本体は `data/raw/` に置き、取得元・ライセンス・SHA-256 は `data/manifest.jsonl` に記録します。現在追加済みの2本は CC BY 4.0 の公開動画です。JSONは暫定ラベルで、学習用の確定データではありません。ラベルのないイベントは映像から境界を確認できないものとして空欄にしています。
+
+- `annotations/modified-looping-technique.annotations.draft.json`: Mendeley Data のループ手技。現時点でイベント境界を確定できず、イベントは未記録。
+- `annotations/efficient-knot.annotations.draft.json`: Efficient Knot。イベント2〜4を暫定記録。イベント5は境界を確認できず未記録。
+
+このイベントデータは、現行 `pipeline.py train` の画像変位モデル用 `.npz` と形式・目的が異なります。イベント検出の学習は、動画単位で分割する専用分類器と十分なラベル付き動画が揃ってから行います。
+
+アプリの手動記録形式と旧フレーム分類ベースラインは [`../docs/EVENT_TRAINING_SCHEMA.md`](../docs/EVENT_TRAINING_SCHEMA.md) と `event_training.py` を参照してください。イベント時刻の評価を含む主経路は下記の `contact_training.py` です。どちらもオフライン専用で、本番機能には接続しません。
+
+### 模擬組織・器具・糸の接触推定
+
+ユーザーの要望により、イベント時刻だけを画像分類する方式を主経路にせず、持針器・針・模擬組織・糸の可視領域を別々に学習し、針先/持針器先端と接触状態を別 head で推定する方式へ切り替えています。設計、接触の定義と限界、追加教師データ要件は [`../docs/CONTACT_DETECTION_PLAN.md`](../docs/CONTACT_DETECTION_PLAN.md) を参照してください。
+
+学習用フレームは本人の同意と二段階レビューがある動画からだけ出力します。フレームマスク、糸領域、針先/顎先、4つの接触関係をローカルのブラウザツールでラベルし、別の確認者が各フレームを確認した後に学習できます。元動画のイベント時刻はマスク教師データにはせず、針—組織接触とイベント2の時間評価に使います。
+
+ラベルツールの確認者IDは手入力の仮名で、別人であることをシステムが認証するものではありません。実際に別の確認者が照合したラベルだけを投入してください。ラベル候補はイベント近傍10Hz、その他1Hzの疎なサンプリングです。全動画の誤検出/分はまだ評価しません。
+
+```sh
+python3 contact_training.py export --records-dir ./uploads/records --output ./data/contact/export_01
+open contact_annotator.html
+# contact_tasks.jsonl と images/ を選び、独立確認済み labels.jsonl を保存
+python3 contact_training.py train --dataset ./data/contact/export_01 --labels /path/to/contact_labels.jsonl --records-dir ./uploads/records
+```
+
+初期データ量ゲート未達で学習器の動作確認だけ行う場合は `train` に `--exploratory` を付けます。その成果は検出性能を示しません。接触は単眼2Dの「接触推定」であり、実接触の証明や臨床判断には使いません。本番アプリには自動接続しません。
+
 ## ディレクトリ
 
 - `sources.example.json`: 取得元登録のひな型
