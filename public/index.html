@@ -78,6 +78,18 @@
             </label>
             <button class="button primary user-submit" type="submit">ユーザーを作成</button>
           </form>
+          <details class="annotation-tools event-settings-tools">
+            <summary>イベントと縫合区間の表示名</summary>
+            <p class="muted">イベント数と名前は次回の記録から使われます。過去の記録内容は変更しません。</p>
+            <form id="event-settings-form">
+              <label for="event-count">イベント数（1〜20）<input id="event-count" name="event_count" type="number" min="1" max="20" value="7" required></label>
+              <div id="event-name-fields" class="event-name-fields"></div>
+              <label for="stitch-start-name">縫合開始の名前<input id="stitch-start-name" name="stitch_start_name" maxlength="40" required></label>
+              <label for="stitch-end-name">縫合終了の名前<input id="stitch-end-name" name="stitch_end_name" maxlength="40" required></label>
+              <button class="button secondary" type="submit">イベント設定を保存</button>
+            </form>
+            <p id="event-settings-message" class="message" role="status"></p>
+          </details>
           <div id="admin-user-list" class="admin-user-list"></div>
           <p id="admin-message" class="message" role="status"></p>
         </section>
@@ -140,9 +152,9 @@
               <span id="trim-duration" class="file-size">開始・終了を設定してください</span>
             </div>
             <div class="trim-marker-row">
-              <button id="mark-stitch-start" class="button secondary" type="button"><kbd>S</kbd> 縫合開始</button>
+              <button id="mark-stitch-start" class="button secondary" type="button"><kbd>S</kbd> <span id="stitch-start-button-name">縫合開始</span></button>
               <span id="stitch-start-time" class="trim-time">未設定</span>
-              <button id="mark-stitch-end" class="button secondary" type="button"><kbd>F</kbd> 縫合終了</button>
+              <button id="mark-stitch-end" class="button secondary" type="button"><kbd>F</kbd> <span id="stitch-end-button-name">縫合終了</span></button>
               <span id="stitch-end-time" class="trim-time">未設定</span>
             </div>
             <p class="muted trim-help">スマホ設置後の待ち時間を除くため、縫合開始と終了の瞬間を動画上で指定します。送信時にこの範囲で切り出し、フラグ時刻を開始からの秒数に直します。</p>

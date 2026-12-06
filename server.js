@@ -11,6 +11,7 @@ const port = Number(process.env.PORT || 3000);
 const registrationCode = process.env.APP_PASSWORD;
 const uploadDir = path.resolve(process.env.UPLOAD_DIR || './uploads');
 const usersFile = path.join(uploadDir, 'users.json');
+const eventSettingsFile = path.join(uploadDir, 'event-settings.json');
 const maxVideoSizeMb = Number(process.env.MAX_VIDEO_SIZE_MB || 2048);
 const maxVideoSize = maxVideoSizeMb * 1024 * 1024;
 const sessions = new Map();
@@ -106,6 +107,55 @@ function saveUsers() {
   }
 }
 
+const defaultEventSettings = {
+  events: [
+    { code: '1', name: '① 準備', detail: '持針器で針をつかんだ瞬間' },
+    { code: '2', name: '② 運針', detail: '針先が組織に触れた瞬間' },
+    { code: '3', name: '③ 引き抜き', detail: '反対側から針先が出た瞬間' },
+    { code: '4', name: '④ 結紮', detail: '糸を器具に巻き始めた瞬間' },
+    { code: '5', name: '1針終了', detail: '最後の結び目を締め、糸から手を離した瞬間' },
+    { code: 'R', name: '持ち直し', detail: '針をつかみ直した' },
+    { code: 'E', name: '刺し直し', detail: '針を抜いて刺し直した' },
+  ],
+  stitch_start_name: '縫合開始',
+  stitch_end_name: '縫合終了',
+};
+let eventSettings = structuredClone(defaultEventSettings);
+function isValidEventSettings(settings) {
+  return Boolean(settings && Array.isArray(settings.events) && settings.events.length >= 1 && settings.events.length <= 20 &&
+    settings.events.every((event, index) => event && event.code === eventCodeForIndex(index) &&
+      typeof event.name === 'string' && event.name.trim().length >= 1 && event.name.length <= 40 &&
+      typeof event.detail === 'string' && event.detail.length <= 120) &&
+    typeof settings.stitch_start_name === 'string' && settings.stitch_start_name.trim().length >= 1 && settings.stitch_start_name.length <= 40 &&
+    typeof settings.stitch_end_name === 'string' && settings.stitch_end_name.trim().length >= 1 && settings.stitch_end_name.length <= 40);
+}
+function eventCodeForIndex(index) {
+  if (index < 5) return String(index + 1);
+  if (index === 5) return 'R';
+  if (index === 6) return 'E';
+  return `C${index + 1}`;
+}
+if (fs.existsSync(eventSettingsFile)) {
+  try {
+    const storedSettings = JSON.parse(fs.readFileSync(eventSettingsFile, 'utf8'));
+    if (isValidEventSettings(storedSettings)) eventSettings = storedSettings;
+    else console.error(`Invalid event settings in ${eventSettingsFile}; using defaults.`);
+  } catch (error) {
+    console.error(`Could not read event settings ${eventSettingsFile}: ${error.message}`);
+  }
+}
+
+function saveEventSettings(settings) {
+  const temporaryFile = `${eventSettingsFile}.${crypto.randomUUID()}.tmp`;
+  try {
+    fs.writeFileSync(temporaryFile, `${JSON.stringify(settings, null, 2)}\n`, { encoding: 'utf8', mode: 0o600, flag: 'wx' });
+    fs.renameSync(temporaryFile, eventSettingsFile);
+    try { fs.chmodSync(eventSettingsFile, 0o600); } catch { /* Keep running on filesystems without chmod support. */ }
+  } finally {
+    if (fs.existsSync(temporaryFile)) fs.rmSync(temporaryFile, { force: true });
+  }
+}
+
 function derivePasswordHash(password, salt) {
   return new Promise((resolve, reject) => {
     crypto.scrypt(password, salt, 64, (error, key) => error ? reject(error) : resolve(key));
@@ -148,6 +198,39 @@ app.get('/api/admin/users', requireAuth, requireAdmin, (_req, res) => {
   res.json({ users: users.map(({ id, username, display_name, role, created_at }) => ({
     id, username, display_name, role, created_at,
   })) });
+});
+
+app.get('/api/event-settings', requireAuth, (_req, res) => {
+  res.json(eventSettings);
+});
+
+app.put('/api/admin/event-settings', requireAuth, requireAdmin, (req, res) => {
+  const input = req.body;
+  if (!input || !Array.isArray(input.events) || input.events.length < 1 || input.events.length > 20) {
+    return res.status(400).json({ error: 'イベント数は1〜20件で指定してください。' });
+  }
+  const events = input.events.map((event, index) => ({
+    code: eventCodeForIndex(index),
+    name: typeof event?.name === 'string' ? event.name.trim() : '',
+    detail: typeof event?.detail === 'string' ? event.detail.trim() : '',
+  }));
+  if (events.some((event) => !event.name || event.name.length > 40 || event.detail.length > 120)) {
+    return res.status(400).json({ error: 'イベント名は1〜40文字、説明は120文字以内で入力してください。' });
+  }
+  const stitchStartName = typeof input.stitch_start_name === 'string' ? input.stitch_start_name.trim() : '';
+  const stitchEndName = typeof input.stitch_end_name === 'string' ? input.stitch_end_name.trim() : '';
+  if (!stitchStartName || stitchStartName.length > 40 || !stitchEndName || stitchEndName.length > 40) {
+    return res.status(400).json({ error: '縫合開始・終了の名前は1〜40文字で入力してください。' });
+  }
+  const nextSettings = { events, stitch_start_name: stitchStartName, stitch_end_name: stitchEndName };
+  try {
+    saveEventSettings(nextSettings);
+    eventSettings = nextSettings;
+    res.json({ ok: true, ...nextSettings });
+  } catch (error) {
+    console.error('Event settings save failed:', error.message);
+    res.status(500).json({ error: 'イベント設定を保存できませんでした。' });
+  }
 });
 
 app.post('/api/admin/users', requireAuth, requireAdmin, async (req, res) => {
@@ -336,7 +419,7 @@ app.post('/api/annotations', requireAuth, (req, res) => {
   const duration = payload.video.duration_s;
   const validEvents = payload.events.every((entry) =>
     entry && Number.isSafeInteger(entry.stitch) && entry.stitch > 0 &&
-    ['1', '2', '3', '4', '5', 'R', 'E'].includes(String(entry.event)) &&
+    eventSettings.events.some((event) => event.code === String(entry.event)) &&
     Number.isFinite(entry.time_s) && entry.time_s >= 0 &&
     (duration === null || duration === undefined || (Number.isFinite(duration) && entry.time_s <= duration + 0.1))
   );
@@ -361,6 +444,8 @@ app.post('/api/annotations', requireAuth, (req, res) => {
     },
     frame_rate_fps: fps,
     event_definitions: payload.event_definitions && typeof payload.event_definitions === 'object' ? payload.event_definitions : {},
+    event_name_definitions: payload.event_name_definitions && typeof payload.event_name_definitions === 'object' ? payload.event_name_definitions : {},
+    boundary_definitions: payload.boundary_definitions && typeof payload.boundary_definitions === 'object' ? payload.boundary_definitions : {},
     events: payload.events.map((entry) => ({
       video: path.basename(payload.video.file_name).slice(0, 255),
       stitch: entry.stitch,
@@ -436,7 +521,7 @@ function escapeAssText(value) {
   return String(value).replace(/\\/g, '\\\\').replace(/\{/g, '\\{').replace(/\}/g, '\\}').replace(/[\r\n]+/g, ' ');
 }
 
-function createEventSubtitle(events, durationSeconds) {
+function createEventSubtitle(events, durationSeconds, eventNames = {}) {
   const sorted = events
     .map((event) => ({ ...event, time_s: Math.round(event.time_s * 100) / 100 }))
     .sort((a, b) => a.time_s - b.time_s || a.stitch - b.stitch);
@@ -452,7 +537,7 @@ function createEventSubtitle(events, durationSeconds) {
     const end = Math.max(group.start, Math.min(durationSeconds, nextGroup?.start ?? durationSeconds, group.start + 2));
     if (end <= group.start) return '';
     const captions = group.events.map((event) =>
-      `${event.stitch}針目  ${embeddedEventNames[String(event.event)] || `イベント ${event.event}`}  ${formatAssTime(group.start)}`);
+      `${event.stitch}針目  ${eventNames[String(event.event)] || embeddedEventNames[String(event.event)] || `イベント ${event.event}`}  ${formatAssTime(group.start)}`);
     return `Dialogue: 0,${formatAssTime(group.start)},${formatAssTime(end)},Event,,0,0,0,,${captions.map(escapeAssText).join('\\N')}`;
   }).filter(Boolean);
   const ass = [
@@ -540,7 +625,7 @@ app.post('/api/records', requireAuth, upload.single('video'), async (req, res) =
     }
     const validEvents = payload.events.every((entry) =>
       entry && Number.isSafeInteger(entry.stitch) && entry.stitch > 0 &&
-      ['1', '2', '3', '4', '5', 'R', 'E'].includes(String(entry.event)) &&
+      eventSettings.events.some((event) => event.code === String(entry.event)) &&
       Number.isFinite(entry.time_s) && entry.time_s >= 0 &&
       (!Number.isFinite(sourceDuration) || entry.time_s <= sourceDuration + 0.02)
     );
@@ -572,7 +657,9 @@ app.post('/api/records', requireAuth, upload.single('video'), async (req, res) =
         source_time_s: Number(entry.time_s.toFixed(3)),
       }));
     const subtitlePath = path.join(recordDirectory, 'events.ass');
-    fs.writeFileSync(subtitlePath, createEventSubtitle(tagEvents, trimDuration), { encoding: 'utf8', mode: 0o600, flag: 'wx' });
+    const eventNamesAtUpload = Object.fromEntries(eventSettings.events.map((event) => [event.code, event.name]));
+    const eventDetailsAtUpload = Object.fromEntries(eventSettings.events.map((event) => [event.code, event.detail]));
+    fs.writeFileSync(subtitlePath, createEventSubtitle(tagEvents, trimDuration, eventNamesAtUpload), { encoding: 'utf8', mode: 0o600, flag: 'wx' });
     try {
       await trimVideo(sourcePath, outputVideoPath, start, trimDuration, subtitlePath);
     } finally {
@@ -621,7 +708,9 @@ app.post('/api/records', requireAuth, upload.single('video'), async (req, res) =
         duration_s: Number(trimDuration.toFixed(3)),
       },
       frame_rate_fps: fps,
-      event_definitions: payload.event_definitions && typeof payload.event_definitions === 'object' ? payload.event_definitions : {},
+      event_definitions: eventDetailsAtUpload,
+      event_name_definitions: eventNamesAtUpload,
+      boundary_definitions: { STITCH_START: eventSettings.stitch_start_name, STITCH_END: eventSettings.stitch_end_name },
       events: normalizedEvents,
     };
     fs.writeFileSync(path.join(recordDirectory, jsonFilename), `${JSON.stringify(document, null, 2)}\n`, { mode: 0o600, flag: 'wx' });
@@ -699,6 +788,8 @@ app.get('/api/records/compare', requireAuth, (req, res) => {
     duration_s: record.document.video?.duration_s ?? null,
     events: Array.isArray(record.document.events) ? record.document.events : [],
     event_definitions: record.document.event_definitions || {},
+    event_name_definitions: record.document.event_name_definitions || {},
+    boundary_definitions: record.document.boundary_definitions || {},
   })) });
 });
 
@@ -716,6 +807,8 @@ app.get('/api/records/:recordId', requireAuth, (req, res) => {
     duration_s: document.trim?.duration_s ?? document.video?.duration_s ?? 0,
     events: Array.isArray(document.events) ? document.events : [],
     event_definitions: document.event_definitions || {},
+    event_name_definitions: document.event_name_definitions || {},
+    boundary_definitions: document.boundary_definitions || {},
     training_consent: {
       opted_in: document.training_consent?.opted_in === true,
       can_withdraw: document.user_id === req.user.id && document.training_consent?.opted_in === true,

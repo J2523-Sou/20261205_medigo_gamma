@@ -52,7 +52,7 @@ function appendMeta(container, label, value) {
   container.append(item);
 }
 
-function makeIntervalBar(record, index, duration, intervals) {
+function makeIntervalBar(record, index, duration, intervals, names = eventNames) {
   const bar = document.createElement('div');
   bar.className = 'time-breakdown-bar interval-timeline-bar';
   bar.setAttribute('role', 'list');
@@ -65,14 +65,14 @@ function makeIntervalBar(record, index, duration, intervals) {
     segment.style.backgroundColor = eventColors[interval.event] || '#8495aa';
     segment.setAttribute('role', 'listitem');
     segment.setAttribute('tabindex', '0');
-    segment.title = `${eventNames[interval.event] || `イベント ${interval.event}`} · ${formatDuration(interval.start_s)}〜${formatDuration(interval.end_s)} · ${formatDuration(interval.duration_s)} (${percent.toFixed(1)}%)`;
+    segment.title = `${names[interval.event] || `イベント ${interval.event}`} · ${formatDuration(interval.start_s)}〜${formatDuration(interval.end_s)} · ${formatDuration(interval.duration_s)} (${percent.toFixed(1)}%)`;
     segment.setAttribute('aria-label', segment.title);
     bar.append(segment);
   }
   return bar;
 }
 
-function makeIntervalList(intervals, duration) {
+function makeIntervalList(intervals, duration, names = eventNames) {
   const list = document.createElement('div');
   list.className = 'time-breakdown-list';
   for (const interval of intervals) {
@@ -84,7 +84,7 @@ function makeIntervalList(intervals, duration) {
     swatch.style.backgroundColor = eventColors[interval.event] || '#8495aa';
     const name = document.createElement('span');
     name.className = 'time-breakdown-name';
-    name.textContent = `${eventNames[interval.event] || `イベント ${interval.event}`}${interval.stitch ? ` · ${interval.stitch}針目` : ''}`;
+    name.textContent = `${names[interval.event] || `イベント ${interval.event}`}${interval.stitch ? ` · ${interval.stitch}針目` : ''}`;
     const range = document.createElement('small');
     range.className = 'time-breakdown-range';
     range.textContent = `${formatDuration(interval.start_s)} 〜 ${formatDuration(interval.end_s)}`;
@@ -105,6 +105,8 @@ function makeIntervalList(intervals, duration) {
 
 function makeTimelineRow(record, index) {
   const { duration, intervals } = buildIntervals(record);
+  const names = { ...eventNames, ...(record.event_name_definitions || {}) };
+  if (record.boundary_definitions?.STITCH_START) names.STITCH_START = record.boundary_definitions.STITCH_START;
   const row = document.createElement('div');
   row.className = 'compare-timeline-row';
   const label = document.createElement('div');
@@ -114,12 +116,14 @@ function makeTimelineRow(record, index) {
   const time = document.createElement('span');
   time.textContent = formatDuration(duration);
   label.append(title, time);
-  row.append(label, makeIntervalBar(record, index, duration, intervals));
+  row.append(label, makeIntervalBar(record, index, duration, intervals, names));
   return row;
 }
 
 function makeRecordCard(record, index) {
   const { duration, events, intervals } = buildIntervals(record);
+  const names = { ...eventNames, ...(record.event_name_definitions || {}) };
+  if (record.boundary_definitions?.STITCH_START) names.STITCH_START = record.boundary_definitions.STITCH_START;
   const card = document.createElement('article');
   card.className = 'card compare-record-card';
   const eyebrow = document.createElement('p');
@@ -141,7 +145,7 @@ function makeRecordCard(record, index) {
   video.playsInline = true;
   video.preload = 'metadata';
   video.src = `/api/records/${encodeURIComponent(record.id)}/video`;
-  card.append(eyebrow, title, source, meta, makeIntervalList(intervals, duration), video);
+  card.append(eyebrow, title, source, meta, makeIntervalList(intervals, duration, names), video);
   return card;
 }
 
